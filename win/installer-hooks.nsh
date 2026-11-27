@@ -33,15 +33,15 @@ Var HadDesktopShortcut
   ReadRegStr $R9 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "com.ellobok.zcat"
   ${If} $R9 != ""
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "com.ellobok.zcat"
-    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "ZCat" '"$INSTDIR\ZCat.exe"'
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "ZCat" '"$INSTDIR\${MAINBINARYNAME}.exe"'
   ${EndIf}
 
   ; "Local State" marks the folder as Electron's profile; only settings.json is worth keeping.
   ${If} ${FileExists} "$APPDATA\ZCat\Local State"
-    ${IfNot} ${FileExists} "$APPDATA\com.ellobok.zcat\settings.json"
+    ${IfNot} ${FileExists} "$APPDATA\com.zz555z.zcat\settings.json"
     ${AndIf} ${FileExists} "$APPDATA\ZCat\settings.json"
-      CreateDirectory "$APPDATA\com.ellobok.zcat"
-      CopyFiles /SILENT "$APPDATA\ZCat\settings.json" "$APPDATA\com.ellobok.zcat"
+      CreateDirectory "$APPDATA\com.zz555z.zcat"
+      CopyFiles /SILENT "$APPDATA\ZCat\settings.json" "$APPDATA\com.zz555z.zcat"
     ${EndIf}
     RMDir /r "$APPDATA\ZCat"
   ${EndIf}
@@ -143,7 +143,7 @@ Var HadDesktopShortcut
     ClearErrors
     ${GetOptions} $CMDLINE "--force-run" $R9
     ${IfNot} ${Errors}
-      nsis_tauri_utils::RunAsUser "$INSTDIR\ZCat.exe" ""
+      nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" ""
     ${EndIf}
   ${EndIf}
 !macroend

@@ -314,24 +314,32 @@ jobs:
             gh release upload "$GITHUB_REF_NAME" out/* --clobber
             exit 0
           fi
-          previous="$(gh release view --json tagName --jq .tagName)"
-          echo "previous release $previous"
+          previous="$(gh release view --json tagName --jq .tagName 2>/dev/null || true)"
+          echo "previous release ${previous:-<none>}"
           # A platform this tag does not build keeps its files from the previous release; its
           # update manifest still points at that release's download, which stays where it is.
-          if [ "$MAC" != true ]; then
-            gh release download "$previous" -D out \
-              -p ZCat-macOS.zip -p ZCat-macOS.zip.sha256 -p latest-mac.json
-          fi
-          if [ "$WINDOWS" != true ]; then
-            gh release download "$previous" -D out \
-              -p ZCat-Windows-Setup.exe -p latest.json -p latest.yml
-          fi
-          # Linux's first release has no previous files to keep.
-          if [ "$LINUX" != true ]; then
-            gh release download "$previous" -D out \
-              -p ZCat-Linux.AppImage -p ZCat-Linux.deb -p latest-linux.yml || true
+          # The very first release has no previous tag, so there is nothing to carry over.
+          if [ -n "$previous" ]; then
+            if [ "$MAC" != true ]; then
+              gh release download "$previous" -D out \
+                -p ZCat-macOS.zip -p ZCat-macOS.zip.sha256 -p latest-mac.json
+            fi
+            if [ "$WINDOWS" != true ]; then
+              gh release download "$previous" -D out \
+                -p ZCat-Windows-Setup.exe -p latest.json -p latest.yml
+            fi
+            # Linux's first release has no previous files to keep.
+            if [ "$LINUX" != true ]; then
+              gh release download "$previous" -D out \
+                -p ZCat-Linux.AppImage -p ZCat-Linux.deb -p latest-linux.yml || true
+            fi
           fi
           ls -l out
           # Notes list the pull requests merged since the previous release.
-          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" \
-            --generate-notes --notes-start-tag "$previous" out/*
+          if [ -n "$previous" ]; then
+            gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" \
+              --generate-notes --notes-start-tag "$previous" out/*
+          else
+            gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" \
+              --generate-notes out/*
+          fi

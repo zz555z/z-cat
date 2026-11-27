@@ -71,21 +71,23 @@ extension AppDelegate {
     }
 
     private func beginMenuTracking() {
-        menuTrackingDepth += 1
+        guard menuTrackingDepth == 0 else { return }
+        menuTrackingDepth = 1
         isTrackingMenu = true
         // Stop recurring host work, not just its callback, while AppKit tracks menu highlighting.
         menuTickTimer?.invalidate()
         menuTickTimer = nil
         heldCheck?.fireDate = .distantFuture
-        if menuTrackingDepth == 1 { cats.forEach { $0.js("cat.freeze()") } }
+        cats.forEach { $0.js("cat.freeze()") }
     }
 
     private func endMenuTracking() {
-        // AppKit opens/closes nested submenus during navigation; defer the matching end event.
+        // AppKit fires menuDidClose for each menu in the chain; defer once and only restore when
+        // no other tracked menu is still open, avoiding depth drift as submenus open and close.
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            self.menuTrackingDepth = max(0, self.menuTrackingDepth - 1)
-            guard self.menuTrackingDepth == 0 else { return }
+            guard self.menuTrackingDepth != 0 else { return }
+            self.menuTrackingDepth = 0
             self.isTrackingMenu = false
             self.heldCheck?.fireDate = Date(timeIntervalSinceNow: 0.5)
             self.cats.forEach { $0.js("cat.mouseButtonReset(); cat.unfreeze()") }
@@ -100,6 +102,8 @@ extension AppDelegate {
 
     func showMenu(_ event: NSEvent, in view: NSView) {
         let menu = NSMenu()
+        // Context menus are separate from the status-item menu, so populate them explicitly.
+        buildMenu(menu)
         menu.delegate = self
         NSMenu.popUpContextMenu(menu, with: event, for: view)
     }
