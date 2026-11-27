@@ -1,0 +1,83 @@
+name: Build ZCat for macOS, Windows and Linux
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: Build macOS app
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build universal app
+        run: sh mac/build.sh
+      - name: Package app
+        run: mkdir -p dist && ditto -c -k --keepParent build/ZCat.app dist/ZCat-macOS.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZCat-macOS
+          path: dist/ZCat-macOS.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    name: Build Windows installer
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: win
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: win/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install dependencies
+        run: npm ci
+      - name: Build installer (without updater signing)
+        run: npm run dist -- --config '{"bundle":{"createUpdaterArtifacts":false}}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZCat-Windows
+          path: target/release/bundle/nsis/ZCat_*_x64-setup.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  linux:
+    name: Build Linux packages
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: linux
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: linux/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends musl-tools
+      - name: Install dependencies
+        run: npm ci
+      - name: Build AppImage and deb
+        run: npm run dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZCat-Linux
+          path: |
+            linux/dist/ZCat-Linux.AppImage
+            linux/dist/ZCat-Linux.deb
+          if-no-files-found: error
+          retention-days: 14
