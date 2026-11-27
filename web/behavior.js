@@ -3,9 +3,11 @@
 (() => {
   const { V, mix, clamp, approach, smooth } = K;
   const { camera, scene, renderer, keyboard, mouseProp, cat, cup, life, sound } = K;
+  const mouseModel = K.mouseProp;
   // In dev the clock can be frozen and stepped (`cat.freeze()` / `cat.step(s)`) to film motion frame by frame.
   let frozen = null;
-  const now = () => frozen ?? performance.now() / 1000;
+  let pausedDuration = 0;
+  const now = () => frozen ?? (performance.now() / 1000 - pausedDuration);
 
   const { Spring } = K;
   // `role`: 'both', or with two cats 'keys' (this one only types) and 'mouse' (this one only works
@@ -99,6 +101,12 @@
   // (`landAt`), and the tail hovers there a while in case more spaces follow before curling back.
   const tailTap = { key: null, t0: -100, dur: 0.18, from: 0, down: false, landAt: -100, reach: 0, hover: 0.12, tip: V() };
   const popups = [], zs = [];
+  let bubble = null;
+  const mousePopupKeys = {
+    left: { label: '左', down: false },
+    right: { label: '右', down: false },
+  };
+  const mousePopupAnchors = { left: V(-1.2, 0.2, 0.96), right: V(-1.2, 0.2, 0.96) };
   const tmp = V(0, 0, 0), tmp2 = V(0, 0, 0), tmp3 = V(0, 0, 0);
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
   const MODS = new Set(['MetaLeft', 'MetaRight', 'ControlLeft', 'ControlRight']);
@@ -435,8 +443,28 @@
     popups.push({ key: k, sprite, t0: t, upAt: null });
   }
 
+  function mouseButtonPopup(side, down, t) {
+    const item = mousePopupKeys[side];
+    if (!item || opts.role === 'keys') return;
+    if (!down) {
+      for (const p of popups) if (p.key === item && p.upAt === null) p.upAt = t;
+      return;
+    }
+    if (opts.privacy) return;
+    for (let i = popups.length - 1; i >= 0; i--) {
+      if (popups[i].key === item) { scene.remove(popups[i].sprite); popups.splice(i, 1); }
+    }
+    const { tex, aspect } = K.labelTexture(item.label);
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+    sprite.renderOrder = 40;
+    mouseModel.buttonTop(side, mousePopupAnchors[side]);
+    sprite.userData.base = mousePopupAnchors[side].clone().add(V(side === 'left' ? -0.12 : 0.12, 0.1, 0));
+    sprite.userData.aspect = aspect;
+    scene.add(sprite);
+    popups.push({ key: item, sprite, t0: t, upAt: null });
+  }
+
   // What the cat says, in a bubble by its head. One at a time.
-  let bubble = null;
   function say(text, dur = 2.6) {
     if (bubble) scene.remove(bubble.sprite);
     const { tex, aspect } = K.bubbleTexture(text);
@@ -1504,7 +1532,7 @@
       S.rec = null;
       setTimeout(() => {
         const bytes = K.gif.encode(r.frames, r.w, r.h, Math.round(100 / REC_FPS));
-        saveFile(`KeyCat-${stamp()}.gif`, bytes, 'image/gif');
+        saveFile(`ZCat-${stamp()}.gif`, bytes, 'image/gif');
         say('咔嚓！', 1.6);
       }, 0);
     }
@@ -1515,7 +1543,7 @@
     return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
   };
 
-  // Hands a file to the app to save (it goes in Pictures/KeyCat); in a plain browser, downloads it.
+  // Hands a file to the app to save (it goes in Pictures/ZCat); in a plain browser, downloads it.
   function saveFile(name, bytes, type) {
     if (window.webkit?.messageHandlers?.cat) {
       let bin = '';
@@ -1529,11 +1557,12 @@
     }
   }
 
-  let last = now(), frame = 0;
+  let last = now(), frame = 0, animationFrame = 0;
   function loop() {
-    requestAnimationFrame(loop);
-    S.ticks = (S.ticks || 0) + 1;
+    animationFrame = 0;
     if (frozen !== null) return;
+    animationFrame = requestAnimationFrame(loop);
+    S.ticks = (S.ticks || 0) + 1;
     const t = now();
     const dt = Math.min(0.1, t - last);
     const busy = t < S.busyUntil || S.rec;
@@ -1569,6 +1598,14 @@
 
   window.cat = {
     key(code, down) { key(code, down); },
+    mouseButtonReset() {
+      for (const side of ['left', 'right']) {
+        const item = mousePopupKeys[side];
+        item.down = false;
+        for (const p of popups) if (p.key === item && p.upAt === null) p.upAt = now();
+      }
+      S.mouseDown = false;
+    },
     mouseMove(dx, dy) {
       const t = now();
       if (Math.abs(dx) + Math.abs(dy) < 0.5) return;
@@ -1580,13 +1617,26 @@
       noteInput('mouse');
       wake(t);
     },
-    mouseButton(down) {
+    mouseButton(button, down = true, x = null, y = null) {
+      // Keep compatibility with existing hosts which only send a pressed/released boolean.
+      if (typeof button === 'boolean') { down = button; button = 'left'; }
+      const side = button === 'right' || button === 1 || button === 'rightMouse' ? 'right' : 'left';
+      const item = mousePopupKeys[side];
       const t = now();
-      S.mouseDown = down && opts.role !== 'keys';
-      S.lastMouse = t;
-      if (S.mouseDown) mouseProp.click();
-      if (down) noteInput('mouse');
-      wake(t);
+      const wasDown = item.down;
+      if (down && !wasDown) mouseButtonPopup(side, true, t);
+      item.down = down;
+      S.mouseDown = opts.role !== 'keys' && (mousePopupKeys.left.down || mousePopupKeys.right.down);
+      if (down && !wasDown) {
+        S.lastMouse = t;
+        mouseModel.click();
+        noteInput('mouse');
+        wake(t);
+      } else if (!down && wasDown) {
+        mouseButtonPopup(side, false, t);
+        S.lastMouse = t;
+        wake(t);
+      }
     },
     // Canvas CSS pixels; may lie outside the canvas so the eyes keep following the pointer.
     cursor(x, y) {
@@ -1678,6 +1728,7 @@
     curiousNow(seconds = 3) { const t = now(); S.curiousUntil = t + seconds; S.busyUntil = t + seconds + 1; wake(t); },
     reset() {
       S.mouseDown = false; S.lastMouse = -100; S.lastKey = -100; S.petting = false; S.petUntil = 0;
+      mousePopupKeys.left.down = false; mousePopupKeys.right.down = false;
       S.asleep = false; S.sleep = 0; S.lastInput = now(); S.busyUntil = now() + 2;
       S.strokes = []; S.excite = 0; S.act = null; S.nextAct = now() + 4;
       S.annoy = 0; S.cross = false; S.petStart = -1; S.thumpLift = 0;
@@ -1710,8 +1761,29 @@
   }
   setInterval(applyOutfit, 60e3);
 
+  window.cat.freeze = () => {
+    if (frozen !== null) return;
+    frozen = performance.now() / 1000;
+    last = frozen;
+    if (animationFrame) cancelAnimationFrame(animationFrame);
+    animationFrame = 0;
+  };
+  window.cat.unfreeze = () => {
+    if (frozen === null) return;
+    const pausedAt = frozen;
+    const resumedAt = performance.now() / 1000;
+    const pauseDuration = resumedAt - pausedAt;
+    // The animation clock itself pauses, so all values expressed in that clock remain coherent;
+    // only wall-clock bookkeeping (Date.now) continues intentionally.
+    pausedDuration += pauseDuration;
+    for (const side of ['left', 'right']) mousePopupKeys[side].down = false;
+    S.mouseDown = false;
+    frozen = null;
+    last = now();
+    if (!animationFrame) animationFrame = requestAnimationFrame(loop);
+  };
+
   if (K.dev) {
-    window.cat.freeze = () => { frozen = performance.now() / 1000; last = frozen; };
     window.cat.step = seconds => {
       for (let i = 0; i < Math.round(seconds * 60); i++) {
         frozen += 1 / 60; update(frozen, 1 / 60); last = frozen;
@@ -1729,8 +1801,14 @@
   }
   if (K.devPointer) {
     window.addEventListener('mousemove', e => { window.cat.cursor(e.clientX, e.clientY); window.cat.mouseMove(e.movementX, e.movementY); });
-    window.addEventListener('mousedown', e => hitTest(e.clientX, e.clientY) === 'pet' ? window.cat.pet(true, e.clientX) : window.cat.mouseButton(true));
-    window.addEventListener('mouseup', () => { window.cat.pet(false); window.cat.mouseButton(false); });
+    window.addEventListener('mousedown', e => hitTest(e.clientX, e.clientY) === 'pet'
+      ? window.cat.pet(true, e.clientX)
+      : window.cat.mouseButton(e.button === 2 ? 'right' : 'left', true, e.clientX, e.clientY));
+    window.addEventListener('mouseup', e => {
+      window.cat.pet(false);
+      window.cat.mouseButton(e.button === 2 ? 'right' : 'left', false, e.clientX, e.clientY);
+    });
+    window.addEventListener('contextmenu', e => e.preventDefault());
   }
   loop();
 })();

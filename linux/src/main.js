@@ -19,12 +19,12 @@ const PANEL = 'panel';
 const PANEL2 = 'panel2';
 const DEV = !app.isPackaged;
 const WEB_DIR = DEV ? path.join(__dirname, '..', '..', 'web') : path.join(process.resourcesPath, 'web');
-const INPUT = DEV ? path.join(__dirname, '..', 'input', 'target', 'release', 'keycat-input') : path.join(process.resourcesPath, 'keycat-input');
+const INPUT = DEV ? path.join(__dirname, '..', 'input', 'target', 'release', 'zcat-input') : path.join(process.resourcesPath, 'zcat-input');
 const ICONS = path.join(__dirname, '..', 'icons');
 /** Wayland gives ordinary programs neither other windows' key presses nor the pointer. */
 const WAYLAND = process.env.XDG_SESSION_TYPE === 'wayland' || !!process.env.WAYLAND_DISPLAY;
 
-// Electron picks Wayland in a Wayland session, before this script runs. KeyCat needs X11
+// Electron picks Wayland in a Wayland session, before this script runs. ZCat needs X11
 // (XWayland there): on Wayland a window can neither keep itself on top nor choose where it goes.
 // The switch only counts on the command line, so start again with it.
 function relaunchOnX11() {
@@ -36,10 +36,10 @@ function relaunchOnX11() {
 
 // Without a usable GPU (a virtual machine, a blocklisted driver) Chromium no longer falls back to
 // drawing WebGL in software unless told to, and the page cannot start. The switch is "unsafe"
-// for web pages from anywhere; KeyCat only loads its own.
+// for web pages from anywhere; ZCat only loads its own.
 app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 
-// settings.json, log.txt and status.txt live here: ~/.config/KeyCat. KEYCAT_DATA_DIR moves
+// settings.json, log.txt and status.txt live here: ~/.config/ZCat. KEYCAT_DATA_DIR moves
 // them, and Chromium's own files, elsewhere for tests.
 if (process.env.KEYCAT_DATA_DIR) app.setPath('userData', path.resolve(process.env.KEYCAT_DATA_DIR));
 const dataDir = app.getPath('userData');
@@ -270,7 +270,7 @@ function createPanel(id) {
   const win = new BrowserWindow({
     ...origin,
     ...size,
-    title: 'KeyCat',
+    title: 'ZCat',
     show: false,
     frame: false,
     transparent: true,
@@ -421,7 +421,7 @@ function startInput() {
     host.inputReady = false;
     log(`input helper exited (code ${code}, signal ${signal})`);
     rebuildMenu();
-    // Once listening it should run until KeyCat quits; try again a few times, say after the X
+    // Once listening it should run until ZCat quits; try again a few times, say after the X
     // server restarted. It exits at once without an X server, and then retrying does not help.
     if (host.helperRestarts++ < 3) setTimeout(startInput, 5e3);
   });
@@ -612,7 +612,7 @@ function afterMenu(click) {
 function updateItem() {
   const version = app.getVersion();
   if (DEV) return note(`开发模式 v${version}`);
-  if (!updater()) return note(`KeyCat v${version}`);
+  if (!updater()) return note(`ZCat v${version}`);
   const u = host.update;
   switch (u.state) {
     case 'ready':
@@ -731,7 +731,7 @@ function buildMenu() {
   else if (!DEV && !host.inputReady) items.push(note('键盘监听未启动（详见 log.txt）'));
   if (host.pageFailed) items.push(note('猫的页面未加载（详见 log.txt）'));
   items.push(separator);
-  items.push(action('退出 KeyCat', () => app.quit()));
+  items.push(action('退出 ZCat', () => app.quit()));
   return Menu.buildFromTemplate(items);
 }
 
@@ -785,7 +785,7 @@ function openPage(key, file, title, size, onLoad) {
 
 function openSettings() {
   const height = Math.min(860, screen.getPrimaryDisplay().workAreaSize.height - 60);
-  openPage('settingsWin', 'settings.html', 'KeyCat 调节', { width: 420, height }, () => {
+  openPage('settingsWin', 'settings.html', 'ZCat 调节', { width: 420, height }, () => {
     host.settingsWin.webContents.executeJavaScript(`initTune(${JSON.stringify(settings().tune)})`).catch(() => {});
   });
 }
@@ -794,7 +794,7 @@ function openSettings() {
  * of the cat. Opening or refreshing it asks the cat to save its memory first, so the numbers are
  * current. */
 function openStats() {
-  if (openPage('statsWin', 'stats.html', 'KeyCat 今日小结', { width: 380, height: 720 }, refreshStats)) refreshStats();
+  if (openPage('statsWin', 'stats.html', 'ZCat 今日小结', { width: 380, height: 720 }, refreshStats)) refreshStats();
 }
 
 /** The cat posts its memory and a portrait; both come back through onCatMessage. */
@@ -808,14 +808,14 @@ function statsMemoryChanged() {
   if (win && !win.isDestroyed()) win.webContents.executeJavaScript(`initStats(${JSON.stringify(memory())})`).catch(() => {});
 }
 
-/** Saves a picture the page made (拍一张, the 今日小结 card) into Pictures/KeyCat and shows it in
+/** Saves a picture the page made (拍一张, the 今日小结 card) into Pictures/ZCat and shows it in
  * the file manager. */
 function savePicture(name, base64) {
   if (typeof name !== 'string' || typeof base64 !== 'string') return;
   const safe = name.replace(/[/\\:*?"<>|]/g, '-');
   const ext = safe.split('.').pop().toLowerCase();
   if (safe.startsWith('.') || !['gif', 'png'].includes(ext)) return;
-  const dir = path.join(app.getPath('pictures'), 'KeyCat');
+  const dir = path.join(app.getPath('pictures'), 'ZCat');
   const file = path.join(dir, safe);
   try {
     fs.mkdirSync(dir, { recursive: true });
@@ -906,7 +906,7 @@ async function checkForUpdates(manual) {
     await timeout(u.downloadUpdate(), UPDATE_DOWNLOAD_TIMEOUT);
     log(`update ${version} downloaded`);
     setUpdate({ state: 'ready', version });
-    if (host.tray) host.tray.setToolTip(`KeyCat：v${version} 已下载，可从菜单重启更新`);
+    if (host.tray) host.tray.setToolTip(`ZCat：v${version} 已下载，可从菜单重启更新`);
     return true;
   } catch (error) {
     log(`update ${version ? 'download' : 'check'} failed: ${error.message}`);
@@ -946,7 +946,7 @@ function startUpdateChecks() {
 // MARK: Lifecycle
 
 function start() {
-  // Without its window KeyCat still starts, so the tray menu can say what went wrong.
+  // Without its window ZCat still starts, so the tray menu can say what went wrong.
   try {
     createPanel(PANEL);
   } catch (error) {
@@ -956,7 +956,7 @@ function start() {
   if (settings().secondCat) setSecondCat(true);
   try {
     host.tray = new Tray(path.join(ICONS, 'tray.png'));
-    host.tray.setToolTip('KeyCat');
+    host.tray.setToolTip('ZCat');
   } catch (error) {
     log(`tray failed: ${error.message}`);
   }

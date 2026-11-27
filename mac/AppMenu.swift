@@ -25,6 +25,7 @@ extension AppDelegate {
             }
             cat.panel.setFrame(CGRect(origin: origin, size: size), display: true)
         }
+        refreshMenus()
     }
 
     func defaultOrigin(for size: CGSize) -> CGPoint {
@@ -46,20 +47,69 @@ extension AppDelegate {
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
+        // Rebuild only the root status menu before presentation; never mutate a tracked context menu.
+        guard menu === statusItem?.menu, !isTrackingMenu, menuNeedsRefresh else { return }
         menu.removeAllItems()
         buildMenu(menu)
+        menuNeedsRefresh = false
+    }
+
+    func refreshMenus() {
+        menuNeedsRefresh = true
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        beginMenuTracking()
+        if menu.numberOfItems == 0, menu === statusItem?.menu {
+            buildMenu(menu)
+            menuNeedsRefresh = false
+        }
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        endMenuTracking()
+    }
+
+    private func beginMenuTracking() {
+        menuTrackingDepth += 1
+        isTrackingMenu = true
+        // Stop recurring host work, not just its callback, while AppKit tracks menu highlighting.
+        menuTickTimer?.invalidate()
+        menuTickTimer = nil
+        heldCheck?.fireDate = .distantFuture
+        if menuTrackingDepth == 1 { cats.forEach { $0.js("cat.freeze()") } }
+    }
+
+    private func endMenuTracking() {
+        // AppKit opens/closes nested submenus during navigation; defer the matching end event.
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.menuTrackingDepth = max(0, self.menuTrackingDepth - 1)
+            guard self.menuTrackingDepth == 0 else { return }
+            self.isTrackingMenu = false
+            self.heldCheck?.fireDate = Date(timeIntervalSinceNow: 0.5)
+            self.cats.forEach { $0.js("cat.mouseButtonReset(); cat.unfreeze()") }
+            guard self.menuTickTimer == nil else { return }
+            let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.tick() }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            self.menuTickTimer = timer
+        }
     }
 
     func showMenu(_ event: NSEvent, in view: NSView) {
         let menu = NSMenu()
-        buildMenu(menu)
+        menu.delegate = self
         NSMenu.popUpContextMenu(menu, with: event, for: view)
     }
 
     /// Things to do first, then the settings in three groups (the cat, the desk, its habits), then
     /// window and app items. Same order and wording as the Windows tray.
     func buildMenu(_ menu: NSMenu) {
-        menu.addItem(toggle(pomodoro ? "结束番茄钟" : "开始番茄钟", pomodoro) { $0.pomodoro.toggle() })
+        menu.addItem(toggle(pomodoro ? "结束番茄钟" : "开始番茄钟", pomodoro) { app in
+            app.pomodoro.toggle(); app.refreshMenus()
+        })
         menu.addItem(item("今日小结…") { $0.stats.show() })
         menu.addItem(item("拍一张动图（3 秒）") { $0.main.js("cat.record(3)") })
         menu.addItem(.separator())
@@ -68,7 +118,7 @@ extension AppDelegate {
             submenu("键盘颜色", [("奶白", "cream"), ("黑灰", "dark"), ("樱粉", "pink"), ("薄荷", "mint")],
                     selected: keyboardColor) { $0.keyboardColor = $1 },
             toggle("鼠标线", mouseCable) { $0.mouseCable.toggle() },
-            toggle("桌上的杯子（它会推下去）", cup) { $0.cup.toggle() },
+            toggle("桌上的杯子", cup) { $0.cup.toggle() },
             submenu("透明度", [("不透明", 1.0), ("85%", 0.85), ("70%", 0.7), ("55%", 0.55)] as [(String, Double)],
                     selected: opacity) { $0.opacity = $1 },
         ]))
@@ -80,8 +130,8 @@ extension AppDelegate {
         ]))
         menu.addItem(secondCatMenu())
         menu.addItem(.separator())
-        menu.addItem(toggle("隐私模式（不显示键名）", privacy) { $0.privacy.toggle() })
-        menu.addItem(toggle("鼠标穿透（点击直接落到下层窗口）", clickThrough) { $0.clickThrough.toggle() })
+        menu.addItem(toggle("隐私模式", privacy) { $0.privacy.toggle() })
+        menu.addItem(toggle("鼠标穿透", clickThrough) { $0.clickThrough.toggle() })
         menu.addItem(item("回到右下角") { $0.resetPosition() })
         menu.addItem(item(panel.isVisible ? "隐藏" : "显示") { $0.toggleVisible() })
         menu.addItem(.separator())
@@ -90,9 +140,8 @@ extension AppDelegate {
             menu.addItem(item("授权后重新启动") { $0.relaunch() })
             menu.addItem(.separator())
         }
-        menu.addItem(updateItem())
-        menu.addItem(.separator())
-        menu.addItem(item("退出 KeyCat") { _ in NSApp.terminate(nil) })
+        menu.addItem(item("退出 ZCat") { _ in NSApp.terminate(nil) })
+        if menu === statusItem?.menu { menuNeedsRefresh = false }
     }
 
     /// The cat itself: coat and size first, then the details.
@@ -112,7 +161,7 @@ extension AppDelegate {
             submenu("大小", [("特小", 0.5), ("小", 0.7), ("中", 0.9), ("大", 1.1), ("特大", 1.35)] as [(String, CGFloat)],
                     selected: scale) { $0.applyScale($1, keepOrigin: true) },
             // Off is the flat 2D sticker look; on adds soft volume shading.
-            toggle("立体效果（3D）", style == "3d") { $0.style = $0.style == "3d" ? "2d" : "3d" },
+            toggle("立体效果", style == "3d") { $0.style = $0.style == "3d" ? "2d" : "3d" },
             .separator(),
             submenu("眼睛颜色", [("跟随毛色", "auto"), ("金色", "gold"), ("绿色", "green"), ("蓝色", "blue"),
                                  ("琥珀色", "amber"), ("鸳鸯眼（一蓝一金）", "odd")], selected: eyeColor) { $0.eyeColor = $1 },
@@ -141,7 +190,7 @@ extension AppDelegate {
         let sub = NSMenu()
         sub.addItem(toggle("陪着它", secondCat) { $0.setSecondCat(!$0.secondCat) })
         sub.addItem(submenu("它的毛色", coatOptions, selected: coat2) { $0.coat2 = $1 })
-        sub.addItem(submenu("怎么相处", [("一起玩（各有键盘鼠标，会互相打闹）", "play"), ("分工（一只打字，一只管鼠标）", "split")],
+        sub.addItem(submenu("怎么相处", [("一起玩", "play"), ("分工", "split")],
                             selected: pairMode) { $0.pairMode = $1 })
         parent.submenu = sub
         return parent
@@ -176,6 +225,7 @@ extension AppDelegate {
             let i = item(label) { app in
                 pick(app, value)
                 app.pushOptions()
+                app.refreshMenus()
             }
             i.state = value == selected ? .on : .off
             sub.addItem(i)
@@ -188,6 +238,7 @@ extension AppDelegate {
         let i = item(title) { app in
             flip(app)
             app.pushOptions()
+            app.refreshMenus()
         }
         i.state = on ? .on : .off
         return i

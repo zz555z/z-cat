@@ -1,6 +1,6 @@
-# KeyCat 贡献者许可协议（CLA）
+# ZCat 贡献者许可协议（CLA）
 
-KeyCat 按 GPL-3.0 开源，作者是 ElloboDK（以下称「维护者」）。第一次提交 PR 前请阅读并签署本协议。签署方式：在 PR 下按机器人的提示回复那句话，之后的 PR 不用再签。
+ZCat 按 GPL-3.0 开源，作者是 ElloboDK（以下称「维护者」）。第一次提交 PR 前请阅读并签署本协议。签署方式：在 PR 下按机器人的提示回复那句话，之后的 PR 不用再签。
 
 1. **你保留版权。** 你贡献的代码、文档和素材（以下称「贡献」）的版权仍然归你。
 2. **版权许可。** 你授予维护者一项永久、全球、非独占、免费、不可撤销的许可，可以复制、修改、公开展示、再许可和分发你的贡献及其衍生作品，并且可以按 GPL-3.0 以外的任何条款（包括闭源的商业条款）这样做。
@@ -11,9 +11,9 @@ KeyCat 按 GPL-3.0 开源，作者是 ElloboDK（以下称「维护者」）。�
 
 ---
 
-# KeyCat Contributor License Agreement
+# ZCat Contributor License Agreement
 
-KeyCat is open source under GPL-3.0 and is maintained by its author ElloboDK (the "Maintainer"). Please read and sign this agreement before your first pull request by replying with the sentence the bot asks for. Later pull requests need no new signature.
+ZCat is open source under GPL-3.0 and is maintained by its author ElloboDK (the "Maintainer"). Please read and sign this agreement before your first pull request by replying with the sentence the bot asks for. Later pull requests need no new signature.
 
 1. **You keep your copyright.** Copyright in the code, documentation and assets you contribute (your "Contribution") stays with you.
 2. **Copyright license.** You grant the Maintainer a perpetual, worldwide, non-exclusive, royalty-free, irrevocable license to reproduce, modify, publicly display, sublicense and distribute your Contribution and derivative works of it, including under terms other than GPL-3.0, closed-source commercial terms among them.

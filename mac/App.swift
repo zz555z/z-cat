@@ -12,7 +12,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var main: CatPanel { cats[0] }
     var panel: NSPanel { main.panel }
     var statusItem: NSStatusItem!
-    var timer: Timer?
+    /// Pause high-frequency WebView cursor forwarding while AppKit tracks menu navigation.
+    var isTrackingMenu = false
+    var menuTrackingDepth = 0
+    var menuNeedsRefresh = true
+    var menuTickTimer: Timer?
     var tapRetry: Timer?
     var statusTimer: Timer?
     var eventTap: CFMachPort?
@@ -152,7 +156,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if secondCat { setSecondCat(true) }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        statusItem.button?.title = "🐈‍⬛"
+        setStatusIcon(warning: !keyboardAllowed)
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
@@ -168,8 +172,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             MainActor.assumeIsolated { self?.tick() }
         }
         RunLoop.main.add(t, forMode: .common)
-        timer = t
-        updater.start()
+        menuTickTimer = t
+        // Online update checks are disabled for this customized build; updater implementation remains available.
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -193,6 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             main.js("cat.friend(null)")
         }
         pushOptions()
+        refreshMenus()
     }
 
     func pageLoaded(_ cat: CatPanel) {
@@ -208,10 +213,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// ~/Library/Application Support/KeyCat/<name>, creating the folder if needed.
+    /// ~/Library/Application Support/ZCat/<name>, creating the folder if needed.
     func supportFile(_ name: String) -> URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("KeyCat")
+            .appendingPathComponent("ZCat")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent(name)
     }
@@ -237,7 +242,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func options(for cat: CatPanel) -> [String: Any] {
         let role = secondCat && pairMode == "split" ? (cat.isMain ? "keys" : "mouse") : "both"
-        return ["style": style, "coat": cat.isMain ? coat : coat2, "pattern": cat.isMain ? pattern : "auto",
+        return ["style": style, "scale": scale, "coat": cat.isMain ? coat : coat2, "pattern": cat.isMain ? pattern : "auto",
                 "eye": eyeColor, "shine": eyeShine, "blush": blush, "whiskers": whiskers, "collar": collar,
                 "softPoints": softPoints, "gloves": gloves, "cable": mouseCable, "board": keyboardColor, "opacity": opacity,
                 "privacy": privacy, "sleepAfter": sleepAfter > 0 ? sleepAfter : 1e9, "tune": tune,
@@ -263,6 +268,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Frame loop: forward the pointer to the page.
 
     func tick() {
+        guard !isTrackingMenu else { return }
         let screen = NSEvent.mouseLocation
         let delta = pendingDelta
         pendingDelta = .zero
@@ -311,12 +317,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// Saves a picture the page made into ~/Pictures/KeyCat and shows it in Finder.
+    /// Saves a picture the page made into ~/Pictures/ZCat and shows it in Finder.
     func saveToPictures(name: String, base64: String) {
         let safe = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
         guard ["gif", "png"].contains((safe as NSString).pathExtension.lowercased()), !safe.hasPrefix("."),
               let data = Data(base64Encoded: base64) else { return }
-        let dir = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask)[0].appendingPathComponent("KeyCat")
+        let dir = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask)[0].appendingPathComponent("ZCat")
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let url = dir.appendingPathComponent(safe)
@@ -352,16 +358,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSEvent.addGlobalMonitorForEvents(matching: [.scrollWheel]) { [weak self] event in
             MainActor.assumeIsolated { self?.pendingDelta.y += -event.scrollingDeltaY * 0.4 }
         }
-        let buttons: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp]
+        let buttons: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp]
         NSEvent.addGlobalMonitorForEvents(matching: buttons) { [weak self] event in
             MainActor.assumeIsolated {
-                let down = [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type)
-                self?.js("cat.mouseButton(\(down))")
+                let down = event.type == .leftMouseDown || event.type == .rightMouseDown
+                let button = (event.type == .rightMouseDown || event.type == .rightMouseUp) ? "right" : "left"
+                guard let self else { return }
+                self.js("cat.mouseButton('\(button)',\(down))")
             }
         }
     }
 
     func addDelta(_ event: NSEvent) {
+        guard !isTrackingMenu else { return }
         pendingDelta.x += event.deltaX
         pendingDelta.y += event.deltaY
     }
@@ -417,20 +426,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func explainPermission() {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "KeyCat 需要「输入监控」权限才能跟着你敲键盘"
-        alert.informativeText = "请在「系统设置 › 隐私与安全性 › 输入监控」里打开 KeyCat。"
-            + "如果列表里已有 KeyCat 但打开后仍没反应，先用「−」删掉它，再重新打开 KeyCat 授权。"
-            + "KeyCat 只用按键位置驱动动画，不记录你输入的内容。"
+        alert.messageText = "ZCat 需要「输入监控」权限才能跟着你敲键盘"
+        alert.informativeText = "请在「系统设置 › 隐私与安全性 › 输入监控」里打开 ZCat。"
+            + "如果列表里已有 ZCat 但打开后仍没反应，先用「−」删掉它，再重新打开 ZCat 授权。"
+            + "ZCat 只用按键位置驱动动画，不记录你输入的内容。"
         alert.addButton(withTitle: "打开系统设置")
         alert.addButton(withTitle: "稍后")
         if alert.runModal() == .alertFirstButtonReturn { openPrivacy() }
     }
 
     func updateStatusTitle() {
-        statusItem?.button?.title = keyboardAllowed ? "🐈‍⬛" : "🐈‍⬛⚠️"
+        setStatusIcon(warning: !keyboardAllowed)
     }
 
-    /// Troubleshooting line in ~/Library/Application Support/KeyCat/status.txt:
+    /// Use the supplied white cat artwork directly in the macOS menu bar.
+    private func setStatusIcon(warning: Bool) {
+        guard let button = statusItem?.button,
+              let url = Bundle.main.resourceURL?.appendingPathComponent("ZCatMenu.png"),
+              let source = NSImage(contentsOf: url) else { return }
+        let templateSource = source.copy() as! NSImage
+        templateSource.size = NSSize(width: 18, height: 18)
+        source.size = NSSize(width: 18, height: 18)
+        if warning {
+            let composite = NSImage(size: NSSize(width: 32, height: 18))
+            composite.lockFocus()
+            templateSource.draw(in: NSRect(x: 0, y: 0, width: 18, height: 18))
+            let symbol = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: "需要输入监控权限")
+            symbol?.isTemplate = true
+            symbol?.draw(in: NSRect(x: 19, y: 4, width: 12, height: 12))
+            composite.unlockFocus()
+            button.image = composite
+        } else {
+            button.image = templateSource
+        }
+        button.imagePosition = .imageOnly
+        button.title = ""
+        button.toolTip = warning ? "ZCat：需要输入监控权限" : "ZCat"
+    }
+
+    /// Troubleshooting line in ~/Library/Application Support/ZCat/status.txt:
     /// keyboard permission and how many animation frames the page drew in the last second.
     func reportStatus() {
         main.js("cat.state.ticks = 0; 1")

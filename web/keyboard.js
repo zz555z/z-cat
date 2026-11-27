@@ -287,6 +287,14 @@
     cable: true,
     // A press: shown at once, so a click that is over before the next frame still shows.
     click() { this.pressed = 1; this.rippleAge = 0; },
+    // Anchor for the floating mouse-button label, just above the corresponding button.
+    buttonTop(side, out = V()) {
+      mouse.updateMatrixWorld();
+      const x = side === 'left' ? -MW * 0.38 : MW * 0.38;
+      const z = ML * 0.36;
+      return out.set(x, onTop(x, z) + 0.04, z).applyMatrix4(shape.matrixWorld);
+    },
+    clickSide(side) { this.click(); return this.buttonTop(side); },
     setVisible(on) { mouse.visible = on; cable.mesh.visible = on && this.cable; },
     setCable(on) { this.cable = on; cable.mesh.visible = on && mouse.visible; },
     setStyle(style) {

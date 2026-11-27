@@ -1,14 +1,14 @@
 {
-  "name": "keycat",
-  "productName": "KeyCat",
+  "name": "zcat",
+  "productName": "ZCat",
   "version": "1.1.3",
   "description": "一只趴在键盘上的桌面猫",
-  "homepage": "https://ellobodk.github.io/KeyCat/",
+  "homepage": "https://github.com/zz555z/z-cat",
   "license": "GPL-3.0-only",
   "author": "ElloboDK <ElloboDK@users.noreply.github.com>",
   "private": true,
   "main": "src/main.js",
-  "desktopName": "keycat.desktop",
+  "desktopName": "zcat.desktop",
   "scripts": {
     "start": "electron .",
     "input": "cargo build --release --manifest-path input/Cargo.toml",
@@ -24,9 +24,9 @@
     "playwright-core": "1.65.1"
   },
   "build": {
-    "appId": "com.ellobok.keycat",
-    "executableName": "keycat",
-    "artifactName": "KeyCat-Linux.${ext}",
+    "appId": "com.zz555z.zcat",
+    "executableName": "zcat",
+    "artifactName": "ZCat-Linux.${ext}",
     "directories": {
       "output": "dist"
     },
@@ -46,8 +46,8 @@
         ]
       },
       {
-        "from": "input/target/x86_64-unknown-linux-musl/release/keycat-input",
-        "to": "keycat-input"
+        "from": "input/target/x86_64-unknown-linux-musl/release/zcat-input",
+        "to": "zcat-input"
       }
     ],
     "toolsets": {
@@ -55,7 +55,7 @@
     },
     "publish": {
       "provider": "generic",
-      "url": "https://github.com/ElloboDK/KeyCat/releases/latest/download"
+      "url": "https://github.com/zz555z/z-cat/releases/latest/download"
     },
     "linux": {
       "target": [
@@ -67,13 +67,13 @@
       "synopsis": "一只趴在键盘上的桌面猫",
       "desktop": {
         "entry": {
-          "Name": "KeyCat",
+          "Name": "ZCat",
           "Comment": "一只趴在键盘上的桌面猫"
         }
       }
     },
     "deb": {
-      "packageName": "keycat"
+      "packageName": "zcat"
     }
   }
 }

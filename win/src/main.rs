@@ -49,7 +49,7 @@ const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreen
 const TRAY: &str = "tray";
 const DEV: bool = cfg!(debug_assertions);
 /// tauri.conf.json `identifier`, which names the app data folder in %APPDATA%.
-const IDENTIFIER: &str = "com.ellobok.keycat";
+const IDENTIFIER: &str = "com.zz555z.zcat";
 
 // The web scene talks to its host through `window.webkit.messageHandlers.<name>.postMessage`,
 // the WKWebView bridge the mac build uses. Recreate that shape on top of Tauri IPC so web/ stays
@@ -414,7 +414,7 @@ fn create_panel(app: &AppHandle, label: &'static str) -> tauri::Result<()> {
     let size = window_size(scale);
     host(app).cats.insert(label, Cat::new());
     let panel = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
-        .title("KeyCat")
+        .title("ZCat")
         .inner_size(size.width, size.height)
         .visible(false)
         .decorations(false)
@@ -1078,7 +1078,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         items.push(note(app, "猫的页面未加载（详见 log.txt）")?);
     }
     items.push(separator(app)?);
-    items.push(action(app, "quit", "退出 KeyCat")?);
+    items.push(action(app, "quit", "退出 ZCat")?);
     let refs: Vec<&dyn IsMenuItem<Wry>> = items.iter().map(|item| item.as_ref()).collect();
     Menu::with_items(app, &refs)
 }
@@ -1168,7 +1168,7 @@ fn on_menu(app: &AppHandle, id: &str) {
 
 // MARK: Administrator mode
 
-/// How start at login has to work for the way KeyCat runs now. A copy outside Program Files
+/// How start at login has to work for the way ZCat runs now. A copy outside Program Files
 /// keeps the Run key even as administrator; it then asks at login through the UAC prompt.
 fn autostart_mode(app: &AppHandle) -> Mode {
     if host(app).settings().run_as_admin && elevate::is_elevated() && autostart::task_allowed() {
@@ -1206,8 +1206,8 @@ fn sync_autostart(app: &AppHandle) {
     }
 }
 
-/// Turning it on restarts KeyCat elevated behind the UAC prompt; turning it off takes effect the
-/// next time KeyCat starts, since an elevated program cannot drop its rights.
+/// Turning it on restarts ZCat elevated behind the UAC prompt; turning it off takes effect the
+/// next time ZCat starts, since an elevated program cannot drop its rights.
 fn toggle_admin(app: &AppHandle) {
     let on = !host(app).settings().run_as_admin;
     host(app).store.set("runAsAdmin", json!(on));
@@ -1241,7 +1241,7 @@ fn prepare_launch() -> bool {
     }
     let Some(dir) = std::env::var_os("APPDATA") else { return true };
     let store = Store::open(PathBuf::from(dir).join(IDENTIFIER).join("settings.json"));
-    // Declined, KeyCat still runs, just without key presses from elevated windows.
+    // Declined, ZCat still runs, just without key presses from elevated windows.
     store.get("runAsAdmin") != Some(&Value::Bool(true)) || (!autostart::run_task() && elevate::relaunch("").is_err())
 }
 
@@ -1261,7 +1261,7 @@ fn open_settings(app: &AppHandle) {
         .unwrap_or(860.0)
         .min(860.0);
     let built = WebviewWindowBuilder::new(app, SETTINGS, WebviewUrl::App("settings.html".into()))
-        .title("KeyCat 调节")
+        .title("ZCat 调节")
         .inner_size(420.0, height)
         .resizable(false)
         .maximizable(false)
@@ -1292,7 +1292,7 @@ fn open_stats(app: &AppHandle) {
         return;
     }
     let built = WebviewWindowBuilder::new(app, STATS, WebviewUrl::App("stats.html".into()))
-        .title("KeyCat 今日小结")
+        .title("ZCat 今日小结")
         .inner_size(380.0, 720.0)
         .resizable(false)
         .maximizable(false)
@@ -1322,7 +1322,7 @@ fn stats_memory_changed(app: &AppHandle) {
     }
 }
 
-/// Saves a picture the page made (拍一张, the 今日小结 card) into Pictures\KeyCat and shows it in
+/// Saves a picture the page made (拍一张, the 今日小结 card) into Pictures\ZCat and shows it in
 /// Explorer.
 fn save_picture(app: &AppHandle, name: &str, base64: &str) {
     let safe = name.replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "-");
@@ -1331,7 +1331,7 @@ fn save_picture(app: &AppHandle, name: &str, base64: &str) {
         return;
     }
     let Some(bytes) = decode_base64(base64) else { return };
-    let Ok(dir) = app.path().picture_dir().map(|dir| dir.join("KeyCat")) else { return };
+    let Ok(dir) = app.path().picture_dir().map(|dir| dir.join("ZCat")) else { return };
     let path = dir.join(&safe);
     match fs::create_dir_all(&dir).and_then(|_| fs::write(&path, bytes)) {
         Ok(()) => {
@@ -1505,7 +1505,7 @@ async fn check_for_updates(app: AppHandle, manual: bool) -> bool {
             host(&app).downloaded = Some((update, bytes));
             set_update(&app, UpdateState::Ready(version.clone()));
             if let Some(tray) = app.tray_by_id(TRAY) {
-                let _ = tray.set_tooltip(Some(format!("KeyCat：v{version} 已下载，可从菜单重启更新")));
+                let _ = tray.set_tooltip(Some(format!("ZCat：v{version} 已下载，可从菜单重启更新")));
             }
             true
         }
@@ -1574,7 +1574,7 @@ fn setup(app: &AppHandle) -> tauri::Result<()> {
         pomodoro: false,
         page_failed: false,
     }));
-    // Without its window KeyCat still starts, so the tray menu can say what went wrong.
+    // Without its window ZCat still starts, so the tray menu can say what went wrong.
     if let Err(error) = create_panel(app, PANEL) {
         log(&format!("{PANEL} failed: {error}"));
         host(app).page_failed = true;
@@ -1585,7 +1585,7 @@ fn setup(app: &AppHandle) -> tauri::Result<()> {
     }
     TrayIconBuilder::with_id(TRAY)
         .icon(Image::from_bytes(include_bytes!("../icons/tray.png"))?)
-        .tooltip("KeyCat")
+        .tooltip("ZCat")
         .show_menu_on_left_click(true)
         .build(app)?;
     start_pump(app);
@@ -1612,7 +1612,7 @@ fn main() {
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
         .setup(|app| Ok(setup(app.handle())?))
         .build(tauri::generate_context!())
-        .expect("failed to start KeyCat")
+        .expect("failed to start ZCat")
         .run(|_app, event| {
             // The app lives in the tray; closing the settings window must not quit it.
             if let RunEvent::ExitRequested { api, code: None, .. } = event {

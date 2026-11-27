@@ -2,7 +2,7 @@
 // through the menu and checks what each item did to the settings, the windows and the page.
 //
 //   node check.js                  the unpacked host (npm start), on Linux or macOS
-//   KEYCAT_APP=<binary> node check.js   a packaged build, e.g. the AppImage's extracted keycat
+//   KEYCAT_APP=<binary> node check.js   a packaged build, e.g. the AppImage's extracted zcat
 //
 // On Linux with xdotool on the PATH (CI runs it under Xvfb) it also types and clicks for real,
 // so key presses, petting and dragging go through the input helper and the X server.
@@ -15,7 +15,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { _electron: electron } = require('playwright-core');
 
-const data = fs.mkdtempSync(path.join(os.tmpdir(), 'keycat-check-'));
+const data = fs.mkdtempSync(path.join(os.tmpdir(), 'zcat-check-'));
 const pictures = path.join(data, 'Pictures');
 const xdotool = process.platform === 'linux' && (() => {
   try {
@@ -63,11 +63,11 @@ function step(text) {
   await app.evaluate(() => {
     const cache = process.mainModule.constructor._cache;
     const file = Object.keys(cache).find(name => /[\\/]src[\\/]main\.js$/.test(name));
-    globalThis.keycat = cache[file].exports;
+    globalThis.zcat = cache[file].exports;
   });
   const main = (fn, arg) => app.evaluate(fn, arg);
   const hostState = () => main(() => {
-    const { host, store } = globalThis.keycat;
+    const { host, store } = globalThis.zcat;
     return {
       inputReady: host.inputReady,
       keyEvents: host.keyEvents,
@@ -81,7 +81,7 @@ function step(text) {
   });
   // Clicks the menu item at `labels`, e.g. ['外观', '毛色', '暹罗猫'], in a freshly built menu.
   const click = labels => main(({ app: _ }, labels) => {
-    let items = globalThis.keycat.buildMenu().items;
+    let items = globalThis.zcat.buildMenu().items;
     for (const [i, label] of labels.entries()) {
       const item = items.find(it => it.label === label);
       if (!item) throw new Error(`no menu item ${labels.slice(0, i + 1).join(' > ')}`);
@@ -91,7 +91,7 @@ function step(text) {
   }, labels);
   const menuLabels = () => main(() => {
     const walk = items => items.flatMap(it => [it.label, ...(it.submenu ? walk(it.submenu.items) : [])]);
-    return walk(globalThis.keycat.buildMenu().items).filter(Boolean);
+    return walk(globalThis.zcat.buildMenu().items).filter(Boolean);
   });
   const pageOf = async url => until(url, () => app.windows().find(w => w.url().endsWith(url)));
 
@@ -121,9 +121,9 @@ function step(text) {
     assert.ok(fs.readFileSync(path.join(data, 'settings.json'), 'utf8').includes('"catScale": 1.1'));
 
     step('key presses reach the page');
-    await main(() => globalThis.keycat.onInput({ t: 'key', code: 'KeyF', down: true }));
+    await main(() => globalThis.zcat.onInput({ t: 'key', code: 'KeyF', down: true }));
     await until('the key on the page', () => cat.evaluate(() => cat.state.lastKey > 0));
-    await main(() => globalThis.keycat.onInput({ t: 'key', code: 'KeyF', down: false }));
+    await main(() => globalThis.zcat.onInput({ t: 'key', code: 'KeyF', down: false }));
 
     step('a second cat comes and goes');
     await click(['第二只猫', '陪着它']);
@@ -180,9 +180,9 @@ function step(text) {
       x('mouseup', '1');
       await until('the new place saved', async () => (await hostState()).settings.originX === b.x - 60);
 
-      step('拍一张动图 saves a GIF in Pictures/KeyCat');
+      step('拍一张动图 saves a GIF in Pictures/ZCat');
       await click(['拍一张动图（3 秒）']);
-      await until('the GIF', () => fs.existsSync(path.join(pictures, 'KeyCat')) && fs.readdirSync(path.join(pictures, 'KeyCat')).some(f => f.endsWith('.gif')), 30e3);
+      await until('the GIF', () => fs.existsSync(path.join(pictures, 'ZCat')) && fs.readdirSync(path.join(pictures, 'ZCat')).some(f => f.endsWith('.gif')), 30e3);
     }
 
     const log = fs.readFileSync(path.join(data, 'log.txt'), 'utf8');
@@ -196,13 +196,13 @@ function step(text) {
     console.error(`--- page console\n${consoleLines.join('\n')}`);
     throw error;
   } finally {
-    // 退出 KeyCat should end it within seconds. Only the process itself counts: app.close() also
+    // 退出 ZCat should end it within seconds. Only the process itself counts: app.close() also
     // waits for its output pipes, which whatever shell.showItemInFolder opened (拍一张动图) keeps.
     const proc = app.process();
     const exited = proc.exitCode !== null || proc.signalCode !== null
       || await Promise.race([new Promise(resolve => proc.once('exit', () => resolve(true))), sleep(15e3).then(() => false)].concat(app.close().then(() => true, () => true)));
     if (!exited) {
-      console.error('KeyCat did not quit within 15 s');
+      console.error('ZCat did not quit within 15 s');
       proc.kill('SIGKILL');
       process.exitCode = 1;
     }

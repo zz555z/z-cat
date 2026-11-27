@@ -1,9 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "KeyCat",
-  "mainBinaryName": "KeyCat",
+  "productName": "ZCat",
+  "mainBinaryName": "ZCat",
   "version": "./package.json",
-  "identifier": "com.ellobok.keycat",
+  "identifier": "com.zz555z.zcat",
   "build": {
     "frontendDist": "../web"
   },
@@ -17,7 +17,7 @@
     "active": true,
     "targets": ["nsis"],
     "icon": ["icons/icon.ico", "icons/icon.png"],
-    "copyright": "Copyright © ElloboDK",
+    "copyright": "Copyright © zz555z",
     "createUpdaterArtifacts": true,
     "windows": {
       "nsis": {
@@ -30,7 +30,7 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJERjI2OTA3Q0I4N0Q5RTQKUldUazJZZkxCMm55dlVUSHBheUI1ZHF3d3BnMmF0dnlWRmhZbERxdDdvRUVzU1VqUnArTVMvUnQK",
-      "endpoints": ["https://github.com/ElloboDK/KeyCat/releases/latest/download/latest.json"],
+      "endpoints": ["https://github.com/zz555z/z-cat/releases/latest/download/latest.json"],
       "windows": {
         "installMode": "passive"
       }

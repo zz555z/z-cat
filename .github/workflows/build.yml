@@ -10,7 +10,7 @@ name: Build
 #   other branch they are unsigned checks.
 # - A vX.Y.Z tag builds each platform whose version is X.Y.Z (mac/Info.plist
 #   CFBundleShortVersionString, win/package.json and linux/package.json version), signed, and
-#   in ElloboDK/KeyCat, where installed copies download updates from, publishes one release. A
+#   in zz555z/z-cat, where installed copies download updates from, publishes one release. A
 #   platform at another version keeps its files from the previous release, so a Windows-only
 #   fix still leaves the mac download and update manifest in place. In any other repo, tags
 #   build but publish nothing.
@@ -100,7 +100,7 @@ jobs:
             exit 1
           fi
           mkdir -p signing
-          base64 --decode <<<"$KEYCHAIN" > signing/KeyCat.keychain-db
+          base64 --decode <<<"$KEYCHAIN" > signing/ZCat.keychain-db
           printf '%s' "$PASSWORD" > signing/password
           printf '%s\n' "$CERT" > signing/cert.pem
 
@@ -115,17 +115,17 @@ jobs:
       - name: Check the signature
         if: needs.plan.outputs.signed == 'true'
         run: |
-          codesign --verify --strict build/KeyCat.app
+          codesign --verify --strict build/ZCat.app
           want="$(openssl x509 -in signing/cert.pem -noout -fingerprint -sha1 | sed 's/.*=//; s/://g' | tr 'A-F' 'a-f')"
-          codesign -d -r- build/KeyCat.app 2>&1 | tee /dev/stderr | grep -q "certificate leaf = H\"$want\""
+          codesign -d -r- build/ZCat.app 2>&1 | tee /dev/stderr | grep -q "certificate leaf = H\"$want\""
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: needs.plan.outputs.signed == 'true'
         with:
-          name: keycat-mac
+          name: zcat-mac
           path: |
-            dist/KeyCat-macOS.zip
-            dist/KeyCat-macOS.zip.sha256
+            dist/ZCat-macOS.zip
+            dist/ZCat-macOS.zip.sha256
             dist/latest-mac.json
           if-no-files-found: error
 
@@ -180,13 +180,13 @@ jobs:
         run: |
           version="$(node -p "require('./package.json').version")"
           mkdir -p out
-          cp target/release/bundle/nsis/KeyCat_"$version"_x64-setup.exe out/KeyCat-Windows-Setup.exe
+          cp target/release/bundle/nsis/ZCat_"$version"_x64-setup.exe out/ZCat-Windows-Setup.exe
           ls -l out
-          [ -f target/release/bundle/nsis/KeyCat_"$version"_x64-setup.exe.sig ] || exit 0
-          url="https://github.com/ElloboDK/KeyCat/releases/download/v$version/KeyCat-Windows-Setup.exe"
+          [ -f target/release/bundle/nsis/ZCat_"$version"_x64-setup.exe.sig ] || exit 0
+          url="https://github.com/zz555z/z-cat/releases/download/v$version/ZCat-Windows-Setup.exe"
           date="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           VERSION="$version" URL="$url" DATE="$date" \
-          SIG="$(cat target/release/bundle/nsis/KeyCat_"$version"_x64-setup.exe.sig)" \
+          SIG="$(cat target/release/bundle/nsis/ZCat_"$version"_x64-setup.exe.sig)" \
           node -e '
             const fs = require("fs");
             const { VERSION, URL, DATE, SIG } = process.env;
@@ -195,15 +195,15 @@ jobs:
               pub_date: DATE,
               platforms: { "windows-x86_64": { signature: SIG, url: URL } },
             }, null, 2));
-            const exe = fs.readFileSync("out/KeyCat-Windows-Setup.exe");
+            const exe = fs.readFileSync("out/ZCat-Windows-Setup.exe");
             const sha512 = require("crypto").createHash("sha512").update(exe).digest("base64");
             fs.writeFileSync("out/latest.yml", [
               `version: ${VERSION}`,
               "files:",
-              "  - url: KeyCat-Windows-Setup.exe",
+              "  - url: ZCat-Windows-Setup.exe",
               `    sha512: ${sha512}`,
               `    size: ${exe.length}`,
-              "path: KeyCat-Windows-Setup.exe",
+              "path: ZCat-Windows-Setup.exe",
               `sha512: ${sha512}`,
               `releaseDate: '\''${DATE}'\''`,
               "",
@@ -214,7 +214,7 @@ jobs:
       # Unsigned check builds are uploaded too, so a pull request's installer can be tried out.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: keycat-windows
+          name: zcat-windows
           path: win/out/*
           if-no-files-found: error
 
@@ -259,25 +259,25 @@ jobs:
 
       - name: Check the packaged app
         run: |
-          ./dist/KeyCat-Linux.AppImage --appimage-extract >/dev/null
-          KEYCAT_APP="$PWD/squashfs-root/keycat" xvfb-run -a -s '-screen 0 1280x800x24' node check.js
-          dpkg-deb --info dist/KeyCat-Linux.deb
-          dpkg-deb --contents dist/KeyCat-Linux.deb | grep -q './opt/KeyCat/resources/keycat-input$'
+          ./dist/ZCat-Linux.AppImage --appimage-extract >/dev/null
+          KEYCAT_APP="$PWD/squashfs-root/zcat" xvfb-run -a -s '-screen 0 1280x800x24' node check.js
+          dpkg-deb --info dist/ZCat-Linux.deb
+          dpkg-deb --contents dist/ZCat-Linux.deb | grep -q './opt/ZCat/resources/zcat-input$'
           cat dist/latest-linux.yml
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: keycat-linux
+          name: zcat-linux
           path: |
-            linux/dist/KeyCat-Linux.AppImage
-            linux/dist/KeyCat-Linux.deb
+            linux/dist/ZCat-Linux.AppImage
+            linux/dist/ZCat-Linux.deb
             linux/dist/latest-linux.yml
           if-no-files-found: error
 
   publish:
     needs: [plan, mac, windows, linux]
     # Runs when the platforms the tag needs have built; the others are skipped, not failed.
-    if: github.repository == 'ElloboDK/KeyCat' && startsWith(github.ref, 'refs/tags/v') && !failure() && !cancelled()
+    if: github.repository == 'zz555z/z-cat' && startsWith(github.ref, 'refs/tags/v') && !failure() && !cancelled()
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -288,19 +288,19 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         if: needs.plan.outputs.mac == 'true'
         with:
-          name: keycat-mac
+          name: zcat-mac
           path: out
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         if: needs.plan.outputs.windows == 'true'
         with:
-          name: keycat-windows
+          name: zcat-windows
           path: out
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         if: needs.plan.outputs.linux == 'true'
         with:
-          name: keycat-linux
+          name: zcat-linux
           path: out
 
       - name: Publish release
@@ -320,16 +320,16 @@ jobs:
           # update manifest still points at that release's download, which stays where it is.
           if [ "$MAC" != true ]; then
             gh release download "$previous" -D out \
-              -p KeyCat-macOS.zip -p KeyCat-macOS.zip.sha256 -p latest-mac.json
+              -p ZCat-macOS.zip -p ZCat-macOS.zip.sha256 -p latest-mac.json
           fi
           if [ "$WINDOWS" != true ]; then
             gh release download "$previous" -D out \
-              -p KeyCat-Windows-Setup.exe -p latest.json -p latest.yml
+              -p ZCat-Windows-Setup.exe -p latest.json -p latest.yml
           fi
           # Linux's first release has no previous files to keep.
           if [ "$LINUX" != true ]; then
             gh release download "$previous" -D out \
-              -p KeyCat-Linux.AppImage -p KeyCat-Linux.deb -p latest-linux.yml || true
+              -p ZCat-Linux.AppImage -p ZCat-Linux.deb -p latest-linux.yml || true
           fi
           ls -l out
           # Notes list the pull requests merged since the previous release.

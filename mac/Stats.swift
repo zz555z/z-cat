@@ -28,7 +28,7 @@ final class StatsWindow: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         view.setValue(false, forKey: "drawsBackground")
         let window = NSWindow(contentRect: view.frame, styleMask: [.titled, .closable, .miniaturizable],
                               backing: .buffered, defer: false)
-        window.title = "KeyCat 今日小结"
+        window.title = "ZCat 今日小结"
         window.contentView = view
         window.isReleasedWhenClosed = false
         window.center()

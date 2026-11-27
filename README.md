@@ -1,12 +1,12 @@
-# KeyCat
+# ZCat
 
 一只住在你桌面上的猫。它趴在一把小键盘前，你打字，它也伸爪子跟着按；你晃鼠标，它扭头盯着看。摸摸头会眯眼呼噜，太久没人理就睡着，被烦到了会用尾巴捶桌子。
 
 macOS、Windows、Linux 都能用，免费开源。除了检查更新，它不联网，也不记录你打了什么。
 
-![KeyCat](assets/keycat-tour.gif)
+![ZCat](assets/zcat-tour.gif)
 
-想先看看？[下载页](https://ellobodk.github.io/KeyCat/)上就有一只，可以直接用键盘鼠标逗它，页面也会按你的系统给出安装包。
+想先看看？[下载页](https://github.com/zz555z/z-cat/)上就有一只，可以直接用键盘鼠标逗它，页面也会按你的系统给出安装包。
 
 ## 安装
 
@@ -15,36 +15,36 @@ macOS、Windows、Linux 都能用，免费开源。除了检查更新，它不�
 打开「终端」，粘贴这行回车，会装进「应用程序」并打开：
 
 ```sh
-curl -L -o /tmp/KeyCat-macOS.zip https://github.com/ElloboDK/KeyCat/releases/latest/download/KeyCat-macOS.zip \
-  && unzip -qo /tmp/KeyCat-macOS.zip -d /Applications && open /Applications/KeyCat.app
+curl -L -o /tmp/ZCat-macOS.zip https://github.com/zz555z/z-cat/releases/latest/download/ZCat-macOS.zip \
+  && unzip -qo /tmp/ZCat-macOS.zip -d /Applications && open /Applications/ZCat.app
 ```
 
-第一次打开时，去「系统设置 → 隐私与安全性 → 输入监控」里允许 KeyCat，再重新打开它。猫靠这个权限知道你按了哪个键，它只看是哪个键，不记内容。
+第一次打开时，去「系统设置 → 隐私与安全性 → 输入监控」里允许 ZCat，再重新打开它。猫靠这个权限知道你按了哪个键，它只看是哪个键，不记内容。
 
-用浏览器下载的话，解压后拖进「应用程序」。如果提示「已损坏」，在终端执行 `xattr -dr com.apple.quarantine /Applications/KeyCat.app`。
+用浏览器下载的话，解压后拖进「应用程序」。如果提示「已损坏」，在终端执行 `xattr -dr com.apple.quarantine /Applications/ZCat.app`。
 
 ### Windows（10 / 11）
 
-下载 [`KeyCat-Windows-Setup.exe`](https://github.com/ElloboDK/KeyCat/releases/latest/download/KeyCat-Windows-Setup.exe) 运行。SmartScreen 拦下来时，点「更多信息 → 仍要运行」。
+下载 [`ZCat-Windows-Setup.exe`](https://github.com/zz555z/z-cat/releases/latest/download/ZCat-Windows-Setup.exe) 运行。SmartScreen 拦下来时，点「更多信息 → 仍要运行」。
 
-安装包只有几 MB，猫由系统自带的 WebView2 来画，极少数没有 WebView2 的 Win10 会在安装时自动下载。KeyCat 装在 `C:\Program Files\KeyCat`，所以安装和更新时会弹一次 UAC。
+安装包只有几 MB，猫由系统自带的 WebView2 来画，极少数没有 WebView2 的 Win10 会在安装时自动下载。ZCat 装在 `C:\Program Files\ZCat`，所以安装和更新时会弹一次 UAC。
 
 ### Linux（64 位，X11）
 
-Ubuntu、Debian 用 deb 包，在终端执行（会要你输入密码），装好后在应用列表里打开 KeyCat：
+Ubuntu、Debian 用 deb 包，在终端执行（会要你输入密码），装好后在应用列表里打开 ZCat：
 
 ```sh
-curl -L -o /tmp/KeyCat-Linux.deb https://github.com/ElloboDK/KeyCat/releases/latest/download/KeyCat-Linux.deb \
-  && sudo apt install -y /tmp/KeyCat-Linux.deb
+curl -L -o /tmp/ZCat-Linux.deb https://github.com/zz555z/z-cat/releases/latest/download/ZCat-Linux.deb \
+  && sudo apt install -y /tmp/ZCat-Linux.deb
 ```
 
-其他发行版下载 [`KeyCat-Linux.AppImage`](https://github.com/ElloboDK/KeyCat/releases/latest/download/KeyCat-Linux.AppImage)，`chmod +x KeyCat-Linux.AppImage` 后直接运行，不用安装，也不需要 libfuse2。
+其他发行版下载 [`ZCat-Linux.AppImage`](https://github.com/zz555z/z-cat/releases/latest/download/ZCat-Linux.AppImage)，`chmod +x ZCat-Linux.AppImage` 后直接运行，不用安装，也不需要 libfuse2。
 
-KeyCat 需要 X11 桌面。Wayland 下猫能显示，但对打字没反应，见下面的[常见问题](#常见问题)。
+ZCat 需要 X11 桌面。Wayland 下猫能显示，但对打字没反应，见下面的[常见问题](#常见问题)。
 
 ### 更新
 
-装好之后不用再管。KeyCat 启动 15 秒后和之后每 6 小时检查一次新版，在后台下载好，点菜单里的「重启并更新」就换上新版（mac 在退出时也会自动换）。
+装好之后不用再管。ZCat 启动 15 秒后和之后每 6 小时检查一次新版，在后台下载好，点菜单里的「重启并更新」就换上新版（mac 在退出时也会自动换）。
 
 - Windows 更新时会弹 UAC；Linux 的 deb 版会弹窗要密码。
 - AppImage 更新是直接替换文件本身，所以请把它放在自己有写权限的目录里。
@@ -76,9 +76,9 @@ KeyCat 需要 X11 桌面。Wayland 下猫能显示，但对打字没反应，见
 
 ## 今日小结和动图
 
-「今日小结…」记着今天你按了多少键（每 300 下换一条小鱼干）、摸了它几次、它睡了多久，还有你们的关系到了哪一级，可以存成图片。「拍一张动图」会录一段 3 秒的 GIF。两种图片都存在「图片/KeyCat」文件夹。
+「今日小结…」记着今天你按了多少键（每 300 下换一条小鱼干）、摸了它几次、它睡了多久，还有你们的关系到了哪一级，可以存成图片。「拍一张动图」会录一段 3 秒的 GIF。两种图片都存在「图片/ZCat」文件夹。
 
-KeyCat 只记这些次数，不记你按了哪些键。
+ZCat 只记这些次数，不记你按了哪些键。
 
 ## 直播和录屏
 
@@ -86,12 +86,12 @@ KeyCat 只记这些次数，不记你按了哪些键。
 
 ## 常见问题
 
-**mac 上猫对打字没反应？** 多半是还没给「输入监控」权限，菜单栏图标会显示 `🐈‍⬛⚠️`。按菜单里的提示去系统设置里允许，再重新打开 KeyCat。
+**mac 上猫对打字没反应？** 多半是还没给「输入监控」权限，菜单栏图标会显示 `🐈‍⬛⚠️`。按菜单里的提示去系统设置里允许，再重新打开 ZCat。
 
-**Windows 上玩游戏时猫不动了？** 很多游戏以管理员身份运行，普通权限的 KeyCat 收不到发给它们的按键。在菜单里打开「以管理员身份运行」，确认一次 UAC 就好。
+**Windows 上玩游戏时猫不动了？** 很多游戏以管理员身份运行，普通权限的 ZCat 收不到发给它们的按键。在菜单里打开「以管理员身份运行」，确认一次 UAC 就好。
 
-- 同时开着开机自启的话，之后登录和手动打开都不再弹 UAC（只对装在 Program Files 里的 KeyCat 有效）。没开开机自启，每次打开都会弹。
-- 关掉这个选项后，下次启动 KeyCat 才会恢复普通权限。
+- 同时开着开机自启的话，之后登录和手动打开都不再弹 UAC（只对装在 Program Files 里的 ZCat 有效）。没开开机自启，每次打开都会弹。
+- 关掉这个选项后，下次启动 ZCat 才会恢复普通权限。
 - 以管理员身份运行时，录屏软件按窗口抓不到猫，请改用整屏采集。
 - 独占全屏的游戏会盖住所有窗口，猫也看不到了，请把游戏改成无边框窗口模式。
 
@@ -99,15 +99,15 @@ KeyCat 只记这些次数，不记你按了哪些键。
 
 **Linux 上找不到托盘图标？** GNOME 默认不显示托盘，要装 AppIndicator 扩展（Ubuntu 已经自带）。没有托盘也没关系，右键猫一样能打开菜单。
 
-**它会偷看我打的字吗？** 不会。KeyCat 只知道哪个键被按下、什么时候抬起，用来让爪子落在对应的位置。它只存次数和时长，不存按键内容，除了检查和下载更新也不联网。代码都在这里，可以自己查。
+**它会偷看我打的字吗？** 不会。ZCat 只知道哪个键被按下、什么时候抬起，用来让爪子落在对应的位置。它只存次数和时长，不存按键内容，除了检查和下载更新也不联网。代码都在这里，可以自己查。
 
 ## 自己构建
 
 ```sh
 python3 tools/serve.py   # 只看猫：浏览器打开 http://127.0.0.1:8765/index.html?dev
 
-sh mac/build.sh          # → build/KeyCat.app（通用二进制，需 Xcode 命令行工具）
-sh mac/package.sh        # → dist/KeyCat-macOS.zip + .sha256 + latest-mac.json
+sh mac/build.sh          # → build/ZCat.app（通用二进制，需 Xcode 命令行工具）
+sh mac/package.sh        # → dist/ZCat-macOS.zip + .sha256 + latest-mac.json
 
 cd win && npm ci
 npm start                # 本机调试，macOS 上也能跑
@@ -123,7 +123,7 @@ node tools/site/build.js # 下载页 → _site/
 
 mac 版在本地用 `signing/` 里的证书签名。第一次构建时自动生成，之后一直用这一张，这样重新编译后「输入监控」授权不会失效。这张证书只给自己调试用，不是正式发布用的那张，不要提交 `signing/` 目录。
 
-正式的安装包由 GitHub Actions（`.github/workflows/build.yml`）构建：推 `vX.Y.Z` tag 后签名并发布到本仓库的 Release，各平台装好的 KeyCat 都从这里下载更新。
+正式的安装包由 GitHub Actions（`.github/workflows/build.yml`）构建：推 `vX.Y.Z` tag 后签名并发布到本仓库的 Release，各平台装好的 ZCat 都从这里下载更新。
 
 想一起改进它？看 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
@@ -142,8 +142,8 @@ tools/   开发用脚本：serve.py 起本地服务，tour_gif.py、readme_gif.p
 
 ## 许可
 
-KeyCat 按 [GNU General Public License v3.0](LICENSE) 开源，Copyright (C) 2026 ElloboDK。你可以自由使用、修改和再分发；再分发时（包括改过的版本）必须同样按 GPL-3.0 提供源码。
+ZCat 按 [GNU General Public License v3.0](LICENSE) 开源，Copyright (C) 2026 ElloboDK。你可以自由使用、修改和再分发；再分发时（包括改过的版本）必须同样按 GPL-3.0 提供源码。
 
-「KeyCat」这个名字和图标不在授权范围内。发布修改版请换个名字和图标，别让人以为是官方版本。
+「ZCat」这个名字和图标不在授权范围内。发布修改版请换个名字和图标，别让人以为是官方版本。
 
 这是一个从零实现的项目，形象和交互参考了一款付费桌面宠物应用，不包含对方的任何素材。three.js 为 MIT 许可（见 `web/THREE_LICENSE`），Tauri 为 MIT / Apache-2.0 双许可，Electron 为 MIT 许可。

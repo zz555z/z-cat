@@ -1,6 +1,6 @@
 //! Running as administrator. Windows keeps a normal program's input hook from seeing keys and
 //! clicks that go to an elevated window, and many games (anti-cheat ones above all) run elevated,
-//! so the cat goes still while one has focus. An elevated KeyCat sees them again.
+//! so the cat goes still while one has focus. An elevated ZCat sees them again.
 
 #[cfg(windows)]
 mod imp {

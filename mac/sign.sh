@@ -6,8 +6,8 @@ set -eu
 cd "$(dirname "$0")/.."
 APP="$1"
 DIR="$PWD/signing"
-KC="$DIR/KeyCat.keychain-db"
-NAME="KeyCat Local Signing"
+KC="$DIR/ZCat.keychain-db"
+NAME="ZCat Local Signing"
 if [ ! -f "$KC" ]; then
     mkdir -p "$DIR"
     ( umask 077; openssl rand -hex 16 > "$DIR/password" )

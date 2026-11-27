@@ -1,9 +1,9 @@
 //! Start at login. Normally through the per-user Run key: the value name is the product name,
 //! which is what the Tauri uninstaller removes, and what the installer hook writes when it
 //! carries the setting over from the 1.0.x Electron build. Windows skips elevated programs listed
-//! there, so when KeyCat runs as administrator it starts from a scheduled task instead, which
+//! there, so when ZCat runs as administrator it starts from a scheduled task instead, which
 //! starts it elevated at login without a UAC prompt. Creating that task needs elevation. A
-//! normal start of KeyCat with the administrator setting on runs that same task too, so it comes
+//! normal start of ZCat with the administrator setting on runs that same task too, so it comes
 //! up elevated without asking again. Only a copy in Program Files gets the task: the task starts
 //! whatever is at its path, so that path must be one only administrators can change.
 
@@ -26,7 +26,7 @@ mod imp {
     use super::Mode;
 
     const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-    const NAME: &str = "KeyCat";
+    const NAME: &str = "ZCat";
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
     fn user() -> String {
@@ -35,7 +35,7 @@ mod imp {
 
     /// One task per Windows account, so two people on one PC don't overwrite each other's.
     fn task_name() -> String {
-        format!("KeyCat ({})", user())
+        format!("ZCat ({})", user())
     }
 
     fn schtasks(args: &[&str]) -> Result<Output> {
@@ -97,7 +97,7 @@ mod imp {
         }
     }
 
-    /// Starts KeyCat through the task, elevated and without a UAC prompt. False if there is no
+    /// Starts ZCat through the task, elevated and without a UAC prompt. False if there is no
     /// task for this program or it would not start.
     pub fn run_task() -> bool {
         task_runs_this() && schtasks(&["/Run", "/TN", &task_name()]).is_ok_and(|output| output.status.success())
@@ -111,7 +111,7 @@ mod imp {
         let xml = format!(
             r#"<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo><Description>Starts KeyCat as administrator at login.</Description></RegistrationInfo>
+  <RegistrationInfo><Description>Starts ZCat as administrator at login.</Description></RegistrationInfo>
   <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{account}</UserId></LogonTrigger></Triggers>
   <Principals>
     <Principal id="Author"><UserId>{account}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal>
@@ -133,7 +133,7 @@ mod imp {
         bytes.extend(xml.encode_utf16().flat_map(u16::to_le_bytes));
         // Next to the program, where only administrators can write: in %TEMP% another program
         // could change the file between writing it and schtasks reading it.
-        let file = exe.with_file_name("keycat-task.xml");
+        let file = exe.with_file_name("zcat-task.xml");
         std::fs::write(&file, bytes)?;
         let created = schtasks(&["/Create", "/F", "/TN", &task_name(), "/XML", &file.display().to_string()]);
         let _ = std::fs::remove_file(&file);
@@ -163,7 +163,7 @@ mod imp {
         if mode == Mode::Task && !task_allowed() {
             return Err(Error::other("the login task is only for a copy in Program Files"));
         }
-        // Only one of the two may stay, or KeyCat would start twice.
+        // Only one of the two may stay, or ZCat would start twice.
         if mode != Mode::Task && task_exists() {
             check(schtasks(&["/Delete", "/F", "/TN", &task_name()])?)?;
         }

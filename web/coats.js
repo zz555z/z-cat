@@ -15,9 +15,10 @@ const COATS = {
   orange: { fur: '#f2a65e', ink: '#b86f33', lid: '#8a4a1f', rim: '#fff8ea', arm: '#c47a3a', paw: '#fff6e8', toe: '#e6bf98', whisker: '#fffaf0', eye: 'green',
     light: '#fff1dc', muzzle: 1, bib: 1, nose: '#ef8a80', mouth: '#a5643a', inner: '#f7b9a8', innerAmt: 1, shade: 0.55,
     tabby: '#d0752f', striped: true, cheek: 0.3 },
-  grey: { fur: '#9aa7b8', ink: '#6a7687', lid: '#3d4450', rim: '#f6f5f0', arm: '#6f7b8c', paw: '#f2f1ec', toe: '#c3c8ce', whisker: '#f4f2ea', eye: 'copper',
-    light: '#c9d1dc', muzzle: 1, bib: 0.6, nose: '#8a8494', mouth: '#5a6575', inner: '#d9b8bf', innerAmt: 1, shade: 0.55,
-    tabby: '#7b889a', cheek: 0.3 },
+  // Russian Blue-inspired cool slate blue with a subtle silver-lit coat and restrained shading.
+  grey: { fur: '#78899b', ink: '#5c6c7e', lid: '#354453', rim: '#f4f4f1', arm: '#607286', paw: '#f1f1ed', toe: '#c4cbd1', whisker: '#f4f3ef', eye: 'green',
+    light: '#cbd4de', muzzle: 1, bib: 0.55, nose: '#687887', mouth: '#526273', inner: '#c7aeb5', innerAmt: 0.9, shade: 0.34,
+    tabby: '#657589', cheek: 0.18 },
   white: { fur: '#fbf9f3', ink: '#b3a594', lid: '#8a7f72', rim: '#8f7f6e', arm: '#bdb09f', paw: '#fbf9f3', toe: '#e6cfc8', whisker: '#b6ada0', eye: 'blue',
     nose: '#f29ca0', mouth: '#c99c94', inner: '#f7bfc2', innerAmt: 1, shade: 0.5, cheek: 0.4 },
   calico: { fur: '#fbf8f1', ink: '#b3a594', lid: '#6e5a4e', rim: '#8f7f6e', arm: '#bdb09f', paw: '#fbf8f1', toe: '#e6cfc8', whisker: '#b6ada0', eye: 'gold',

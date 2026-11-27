@@ -26,6 +26,7 @@ final class WebCatView: WKWebView {
 
     override func mouseDown(with event: NSEvent) {
         guard let cat, let app, let window else { return }
+        app.js("cat.mouseButtonReset(); cat.mouseButton('left',true)")
         if cat.hit == "pet" {
             petting = true
             app.pet(cat, down: true, x: pagePoint(event).x)
@@ -44,6 +45,7 @@ final class WebCatView: WKWebView {
 
     override func mouseUp(with event: NSEvent) {
         guard let cat, let app else { return }
+        app.js("cat.mouseButton('left',false)")
         if petting {
             petting = false
             app.pet(cat, down: false, x: 0)
@@ -56,7 +58,12 @@ final class WebCatView: WKWebView {
         app.refreshCursor(cat)
     }
 
-    override func rightMouseDown(with event: NSEvent) { app?.showMenu(event, in: self) }
+    override func rightMouseDown(with event: NSEvent) {
+        app?.js("cat.mouseButtonReset(); cat.mouseButton('right',true)")
+        app?.showMenu(event, in: self)
+    }
+
+    override func rightMouseUp(with event: NSEvent) { app?.js("cat.mouseButton('right',false)") }
 }
 
 /// Breaks the retain cycle between WKUserContentController and the app delegate.

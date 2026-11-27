@@ -1,4 +1,4 @@
-//! Global keyboard and mouse buttons for the KeyCat Linux host (linux/src/main.js), which starts
+//! Global keyboard and mouse buttons for the ZCat Linux host (linux/src/main.js), which starts
 //! this program and reads one JSON object per line from its stdout:
 //!
 //!   {"t":"ready"}                            listening

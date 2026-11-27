@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const file = () => path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'autostart', 'keycat.desktop');
+const file = () => path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'autostart', 'zcat.desktop');
 
 // The AppImage file itself, not the copy mounted under /tmp while it runs; the .deb's binary in /opt.
 const program = () => process.env.APPIMAGE || process.execPath;
@@ -18,10 +18,10 @@ function entry() {
   return [
     '[Desktop Entry]',
     'Type=Application',
-    'Name=KeyCat',
+    'Name=ZCat',
     'Comment=一只趴在键盘上的桌面猫',
     `Exec=${quote(program())}`,
-    'Icon=keycat',
+    'Icon=zcat',
     'Terminal=false',
     'X-GNOME-Autostart-enabled=true',
     '',
