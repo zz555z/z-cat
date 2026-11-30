@@ -31,4 +31,4 @@ ORIGINAL="$(security list-keychains -d user | sed 's/^ *"//; s/"$//')"
 restore() { echo "$ORIGINAL" | tr '\n' '\0' | xargs -0 security list-keychains -d user -s; }
 trap restore EXIT
 echo "$ORIGINAL" | tr '\n' '\0' | xargs -0 security list-keychains -d user -s "$KC"
-codesign --force --sign "$HASH" --keychain "$KC" --identifier com.local.keycat "$APP"
+codesign --force --sign "$HASH" --keychain "$KC" --identifier com.zz555z.zcat "$APP"

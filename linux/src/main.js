@@ -42,6 +42,15 @@ app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 // settings.json, log.txt and status.txt live here: ~/.config/ZCat. KEYCAT_DATA_DIR moves
 // them, and Chromium's own files, elsewhere for tests.
 if (process.env.KEYCAT_DATA_DIR) app.setPath('userData', path.resolve(process.env.KEYCAT_DATA_DIR));
+// One-time move from the old KeyCat profile folder to ZCat's.
+{
+  const oldDir = path.join(app.getPath('appData'), 'KeyCat');
+  const newDir = path.join(app.getPath('appData'), 'ZCat');
+  try {
+    if (fs.existsSync(oldDir) && !fs.existsSync(newDir)) fs.renameSync(oldDir, newDir);
+    else if (fs.existsSync(oldDir) && fs.existsSync(newDir)) fs.rmSync(oldDir, { recursive: true, force: true });
+  } catch { /* a failed migration must never stop ZCat from starting */ }
+}
 const dataDir = app.getPath('userData');
 const store = new Store(path.join(dataDir, 'settings.json'));
 
