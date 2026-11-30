@@ -77,7 +77,7 @@ jobs:
         with:
           name: ZCat-Linux
           path: |
-            dist/ZCat-Linux.AppImage
-            dist/ZCat-Linux.deb
+            linux/dist/ZCat-Linux.AppImage
+            linux/dist/ZCat-Linux.deb
           if-no-files-found: error
           retention-days: 14

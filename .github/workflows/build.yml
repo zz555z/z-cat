@@ -288,9 +288,9 @@ jobs:
         with:
           name: zcat-linux
           path: |
-            dist/ZCat-Linux.AppImage
-            dist/ZCat-Linux.deb
-            dist/latest-linux.yml
+            linux/dist/ZCat-Linux.AppImage
+            linux/dist/ZCat-Linux.deb
+            linux/dist/latest-linux.yml
           if-no-files-found: error
 
   publish:
