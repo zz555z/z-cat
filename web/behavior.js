@@ -55,6 +55,11 @@
     // At the keyboard: when you last typed, the paw held up at you ({ t0, last }), its own go at
     // typing ({ t0, dur, next, side, up }), and when it may have another.
     lastUserKey: -100, stop: null, play: null, nextPlay: 0,
+    // AI coding companion (see `agentEvent`): the status it was last told, how long it lasts, and
+    // the fake-typing rhythm it drives. `keys` is a queue of key codes to press for 'coding'.
+    agent: null, agentUntil: 0, agentKeyAt: 0, agentKeys: [], agentBubble: null,
+    // A little bounce-and-look to draw your eye when the agent is waiting on you ({ until, next, n }).
+    agentNudge: null,
   };
   const effects = [];
   // Pose springs. Gaze is quickest, then the head, then the body, like a real cat whose eyes
@@ -840,7 +845,11 @@
     const idle = t - S.lastInput;
     const wall = Date.now(), wallDt = clamp((wall - S.lastWall) / 1000, 0, 5);
     S.lastWall = wall;
-    if (!S.asleep && !S.petting && !S.nag && idle > opts.sleepAfter) {
+    // The AI companion's status expires on its own (the app re-sends it while it stays busy), so a
+    // dropped event can never leave the cat typing forever.
+    if (S.agent && S.agentUntil && t > S.agentUntil) { S.agent = null; S.agentKeys.length = 0; }
+    if (S.agent) S.lastInput = t;
+    if (!S.asleep && !S.petting && !S.nag && !S.agent && idle > opts.sleepAfter) {
       S.asleep = true;
       // Picks how to sleep this time.
       const r = Math.random();
@@ -860,6 +869,33 @@
     updatePaw('L', paws.L, t, dt);
     updatePaw('R', paws.R, t, dt);
     updateTailTap(t, dt);
+    if (S.agent === 'coding') agentCoding(t, dt);
+    // Waiting on you: bounce and wave so the question is impossible to miss. Every hop the cat
+    // springs up, shakes its head side to side, flicks its ears, and throws off a little burst;
+    // every other hop it also pops a heart. It keeps looking up at you the whole time.
+    if (S.agentNudge) {
+      if (t > S.agentNudge.until || S.agent !== 'waiting') { S.agentNudge = null; }
+      else if (t >= S.agentNudge.next) {
+        const n = S.agentNudge.n++;
+        const side = n % 2 ? 1 : -1;
+        P.squash.kick(1.15);          // a big dip, then a lively spring back
+        P.pitch.kick(0.85);           // head bobs up
+        P.desk.kick(0.32);            // the desk hops with it
+        P.yaw.kick(side * 0.9);       // head snaps side to side — a clear "hey, over here"
+        P.roll.kick(side * 0.5);      // a bit of a head tilt on the wobble
+        P.ears.kick(0.9);             // ears flick
+        S.lastInput = t;              // stays awake while it is asking
+        // A visible burst above the head (and a heart every other hop) so the motion reads even
+        // before you focus on the bubble.
+        cat.head.getWorldPosition(tmp3);
+        effect(n % 2 ? 'marks' : 'bang', tmp3.clone().add(V(side * 0.36, 0.5, 0.2)), 0.32, 0.24, V(side * 0.2, 0.3, 0), 44);
+        if (n % 3 === 0) heart(t, 0.16);
+        if (n % 2 === 0) say(['喵！', '看这里', '这儿！'][Math.floor(Math.random() * 3)], 1.4);
+        S.agentNudge.next = t + 0.3;
+        S.busyUntil = Math.max(S.busyUntil, t + 0.4);
+        if (n > 60) S.agentNudge = null;
+      }
+    }
 
     // Excitement: how busy the last two seconds were.
     while (S.strokes.length && t - S.strokes[0] > 2) S.strokes.shift();
@@ -896,7 +932,7 @@
 
     // The break reminder: after a long stretch of work, it lies down across the keys.
     const pomoOn = !!S.pomo;
-    if (!S.nag && TUNING.breakAfter > 0 && !pomoOn && !S.asleep && opts.role !== 'mouse'
+    if (!S.nag && TUNING.breakAfter > 0 && !pomoOn && !S.asleep && !S.agent && opts.role !== 'mouse'
       && wall - S.workStart > TUNING.breakAfter * 60e3 && wall - S.lastInputWall < 10e3) {
       S.nag = { t0: t, lastSay: t };
       if (S.scene) endScene(t, true);
@@ -1223,7 +1259,7 @@
     else if (S.cursor) focus = V(S.cursor.x, S.cursor.y, 0);
     // Looking at you: straight out of the screen.
     const atYou = (push && ['check', 'caught', 'innocent'].includes(push.b.kind)) || (sc && sc.kind === 'nudge' && t - sc.t0 > 0.7)
-      || (S.nag && t - S.lastKey > 0.6 && !staring) || stopping(t);
+      || !!S.agentNudge || (S.nag && t - S.lastKey > 0.6 && !staring) || stopping(t);
     if (atYou) focus = null;
     let lx = 0, ly = 0;
     if (focus) {
@@ -1581,6 +1617,91 @@
     }
   }
 
+  // ---- AI coding companion (MCP `set_agent_status`) ----------------------------------------
+  // A coding agent (Claude Code / Codex / Cursor …) tells the app what it is doing, and the app
+  // forwards it here as one of a small set of statuses. Each maps onto an action the cat already
+  // has, so nothing new has to be drawn. Crucially the fake typing must NOT touch `noteInput` /
+  // `life.add`: those drive the 今日小结 fish and the "take a break" nag, and an AI's keystrokes
+  // are not yours. `S.agentUntil` also holds off the break reminder while it is coding.
+  const AGENT_KEYS = ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG', 'KeyH', 'KeyJ', 'KeyK', 'KeyL',
+    'KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'Space', 'Enter'];
+  // A fake press: same paw strike and keycap popup as a real one, but off the books.
+  function agentPress(code, t) {
+    const k = keyboard.resolve(code);
+    if (!k) return;
+    if (k.down) k.down = false;
+    const side = keyboard.leftHand(code) ? 'R' : 'L';
+    const paw = strike(k, side, t);
+    popup(k, t, paw.side, keyboard.label(code));
+    setTimeout(() => {
+      if (tailTap.key === k) { tailTap.down = false; return; }
+      k.down = false;
+      for (const p of Object.values(paws)) if (p.key === k) p.down = false;
+    }, 90 + Math.random() * 70);
+  }
+  // One step of the coding rhythm: press a key or two, spaced like typing, with occasional pauses.
+  function agentCoding(t, dt) {
+    if (S.asleep) wake(t);
+    if (!S.agentKeys.length) {
+      const n = 2 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < n; i++) S.agentKeys.push(AGENT_KEYS[Math.floor(Math.random() * AGENT_KEYS.length)]);
+      // Enter now and then, like finishing a line.
+      if (Math.random() < 0.25) S.agentKeys.push('Enter');
+    }
+    if (t < S.agentKeyAt) return;
+    const code = S.agentKeys.shift();
+    if (code) agentPress(code, t);
+    // Human-ish cadence with a stutter every so often.
+    S.agentKeyAt = t + (Math.random() < 0.12 ? 0.28 + Math.random() * 0.35 : 0.05 + Math.random() * 0.11);
+  }
+  function agentClearBubble() {
+    if (S.agentBubble && bubble === S.agentBubble) { scene.remove(bubble.sprite); bubble = null; }
+    S.agentBubble = null;
+  }
+  function setAgentStatus(status, text, ttlMs) {
+    const t = now();
+    const s = (status || 'idle').toLowerCase();
+    S.agent = s;
+    // The app re-sends the status while the agent stays busy; each event pushes the expiry out.
+    // Idle clears it at once. `ttlMs` lets a caller say how long a one-shot (done/error) lingers.
+    S.agentUntil = s === 'idle' ? 0 : t + Math.max(1, (ttlMs || 8000) / 1000);
+    S.busyUntil = Math.max(S.busyUntil, t + 1.2);
+    agentClearBubble();
+    switch (s) {
+      case 'thinking':    // head cocked, pupils wide — reuse 好奇
+        S.curiousUntil = t + Math.max(4, (ttlMs || 8000) / 1000); wake(t);
+        break;
+      case 'coding':      // works the keys itself (see `update`)
+        S.curiousUntil = -100; S.agentKeys.length = 0; S.agentKeyAt = t; wake(t);
+        break;
+      case 'running':     // a hearty Enter whack, like a command going through
+        agentPress('Enter', t); wake(t);
+        break;
+      case 'waiting':     // asks you something — a small bubble, and a few hops so you notice
+        wake(t);
+        if (text) say(text, 6); else say('?', 6);
+        S.agentBubble = bubble;
+        // Bounce in place a few times and look up at you, so a question bubble is hard to miss.
+        S.agentNudge = { until: t + Math.min(4, (ttlMs || 8000) / 1000), next: t, n: 0 };
+        break;
+      case 'error':       // cross, tail thumping — reuse 不耐烦
+        S.annoy = Math.max(S.annoy, TUNING.crossAt / 100 + 0.05); wake(t);
+        if (text) say(text, 4);
+        break;
+      case 'done':        // happy little celebration
+        wake(t);
+        say(text || '搞定喵', 3.2);
+        S.agentBubble = bubble;
+        cat.head.getWorldPosition(tmp3);
+        heart(t);
+        break;
+      case 'idle':
+      default:
+        S.agent = null;
+        break;
+    }
+  }
+
   // Runs a test from the 调节 window, or a check in dev.
   const TESTS = {
     annoy: () => window.cat.annoyNow(),
@@ -1721,6 +1842,10 @@
       S.busyUntil = Math.max(S.busyUntil, t + 2);
     },
     test(name) { const run = TESTS[name]; if (run) { run(now()); S.busyUntil = now() + 3; } },
+    // The AI coding companion tells the cat what it is doing (see `setAgentStatus`). `status` is
+    // one of thinking / coding / running / waiting / error / done / idle; `text` is an optional
+    // bubble (e.g. a file name or "tests failed"), `ttlMs` how long a one-shot should linger.
+    agentEvent(status, text, ttlMs) { setAgentStatus(status, text, ttlMs); },
     sleepNow() { S.asleep = true; S.lastInput = now() - opts.sleepAfter; },
     // Makes the cat cross right away (for checking the tail thump).
     annoyNow() { poke(1, now(), true); S.busyUntil = now() + 3; },

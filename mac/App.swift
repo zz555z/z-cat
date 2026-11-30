@@ -36,6 +36,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     lazy var settings = SettingsWindow(app: self)
     lazy var stats = StatsWindow(app: self)
     lazy var updater = Updater(app: self)
+    /// The MCP server for the AI coding companion; forwards `set_agent_status` to every cat.
+    lazy var mcp = MCPServer { [weak self] status, text, ttl in
+        guard let self else { return }
+        let args = [status, text ?? "", String(ttl ?? 8000)].map(Self.jsString).joined(separator: ",")
+        self.js("cat.agentEvent(\(args)); 1")
+    }
+    /// A JS string literal for arbitrary text (JSON-encode and escape what JSON leaves raw).
+    static func jsString(_ s: String) -> String {
+        let data = (try? JSONSerialization.data(withJSONObject: [s])) ?? Data("[\"\"]".utf8)
+        var json = String(decoding: data, as: UTF8.self)
+        json = String(json.dropFirst().dropLast())  // the array brackets
+        // JSON is valid JS except for the line separators, which JSON.stringify leaves literal.
+        json = json.replacingOccurrences(of: "\u{2028}", with: "\\u2028")
+        json = json.replacingOccurrences(of: "\u{2029}", with: "\\u2029")
+        return json
+    }
 
     var scale: CGFloat {
         get { CGFloat(defaults.object(forKey: "catScale") as? Double ?? 0.9) }
@@ -148,8 +164,64 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         set { defaults.set(newValue, forKey: "pairMode") }
     }
 
+    /// One-time move from the old KeyCat data folder to ZCat, then drop the old copy.
+    /// Runs before anything reads settings, so the migrated values are what this launch sees.
+    private func migrateLegacyDataIfNeeded() {
+        let fm = FileManager.default
+        // Carry old UserDefaults over to the new bundle identifier's domain before it is read.
+        let oldDomain = "com.local.keycat"
+        let newDomain = Bundle.main.bundleIdentifier ?? "com.zz555z.zcat"
+        let marker = UserDefaults.standard.bool(forKey: "didMigrateFromKeyCat")
+        if !marker, oldDomain != newDomain, let oldValues = UserDefaults.standard.persistentDomain(forName: oldDomain) {
+            let fresh = UserDefaults.standard.persistentDomain(forName: newDomain) ?? [:]
+            for (key, value) in oldValues where fresh[key] == nil {
+                UserDefaults.standard.set(value, forKey: key)
+            }
+            UserDefaults.standard.set(true, forKey: "didMigrateFromKeyCat")
+            UserDefaults.standard.removePersistentDomain(forName: oldDomain)
+            log("migrated UserDefaults \(oldDomain) -> \(newDomain)")
+        }
+
+        let os = try? fm.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+        guard let base = os else { return }
+        let oldDir = base.appendingPathComponent("KeyCat")
+        let newDir = base.appendingPathComponent("ZCat")
+        let oldPictures = fm.urls(for: .picturesDirectory, in: .userDomainMask).first?.appendingPathComponent("KeyCat")
+        let newPictures = fm.urls(for: .picturesDirectory, in: .userDomainMask).first?.appendingPathComponent("ZCat")
+
+        if fm.fileExists(atPath: oldDir.path) {
+            if !fm.fileExists(atPath: newDir.path) {
+                try? fm.moveItem(at: oldDir, to: newDir)
+                log("migrated data folder KeyCat -> ZCat")
+            } else {
+                // New folder already exists: carry over only files the new one does not have.
+                if let items = try? fm.contentsOfDirectory(at: oldDir, includingPropertiesForKeys: nil) {
+                    for item in items {
+                        let dest = newDir.appendingPathComponent(item.lastPathComponent)
+                        if !fm.fileExists(atPath: dest.path) { try? fm.moveItem(at: item, to: dest) }
+                    }
+                }
+                try? fm.removeItem(at: oldDir)
+                log("merged legacy KeyCat data into ZCat")
+            }
+        }
+
+        if let oldPictures, let newPictures, fm.fileExists(atPath: oldPictures.path) {
+            try? fm.createDirectory(at: newPictures, withIntermediateDirectories: true)
+            if let items = try? fm.contentsOfDirectory(at: oldPictures, includingPropertiesForKeys: nil) {
+                for item in items {
+                    let dest = newPictures.appendingPathComponent(item.lastPathComponent)
+                    if !fm.fileExists(atPath: dest.path) { try? fm.moveItem(at: item, to: dest) }
+                }
+            }
+            try? fm.removeItem(at: oldPictures)
+            log("migrated pictures KeyCat -> ZCat")
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        migrateLegacyDataIfNeeded()
         cats = [CatPanel(app: self, index: 0)]
         applyScale(scale, keepOrigin: false)
         panel.orderFrontRegardless()
@@ -173,6 +245,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         RunLoop.main.add(t, forMode: .common)
         menuTickTimer = t
+        mcp.startHTTP()
         // Online update checks are disabled for this customized build; updater implementation remains available.
     }
 

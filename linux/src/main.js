@@ -12,6 +12,7 @@ const { spawn } = require('child_process');
 const { app, BrowserWindow, Menu, Tray, ipcMain, screen, shell } = require('electron');
 const { Store } = require('./store');
 const autostart = require('./autostart');
+const mcp = require('./mcp');
 
 const DESIGN = { width: 360, height: 368 }; // mac/App.swift designSize at scale 1
 const PANEL = 'panel';
@@ -23,6 +24,12 @@ const INPUT = DEV ? path.join(__dirname, '..', 'input', 'target', 'release', 'zc
 const ICONS = path.join(__dirname, '..', 'icons');
 /** Wayland gives ordinary programs neither other windows' key presses nor the pointer. */
 const WAYLAND = process.env.XDG_SESSION_TYPE === 'wayland' || !!process.env.WAYLAND_DISPLAY;
+
+// Stdio MCP helper: no UI, just speak JSON-RPC to an MCP client and forward each status to the
+// running ZCat's HTTP endpoint (so the visible cat reacts). `runStdio` keeps the process alive on
+// its stdin loop; the launch code at the bottom of this file checks `MCP_STDIO` and skips Electron.
+const MCP_STDIO = process.argv.includes('--mcp');
+if (MCP_STDIO) mcp.runStdio();
 
 // Electron picks Wayland in a Wayland session, before this script runs. ZCat needs X11
 // (XWayland there): on Wayland a window can neither keep itself on top nor choose where it goes.
@@ -67,6 +74,8 @@ const host = {
   tray: null,
   settingsWin: null,
   statsWin: null,
+  /** The MCP HTTP server for the AI coding companion (see mcp.js). */
+  mcp: null,
   quitting: false,
 };
 
@@ -964,11 +973,13 @@ function start() {
   rebuildMenu();
   setInterval(tick, 16);
   startUpdateChecks();
+  // The AI coding companion: `POST 127.0.0.1:27420/mcp` → `cat.agentEvent(...)`.
+  host.mcp = mcp.startHttp(info => js(`cat.agentEvent(${JSON.stringify(info.status)}, ${JSON.stringify(info.text || '')}, ${info.ttlMs}); 1`));
   if (!DEV) autostart.sync();
   log(`started v${app.getVersion()} session=${process.env.XDG_SESSION_TYPE || 'unknown'}`);
 }
 
-if (!relaunchOnX11()) {
+if (!MCP_STDIO && !relaunchOnX11()) {
   if (!app.requestSingleInstanceLock()) {
     app.exit(0);
   } else {
@@ -980,6 +991,7 @@ if (!relaunchOnX11()) {
     app.on('before-quit', () => {
       host.quitting = true;
       if (host.helper) host.helper.kill();
+      if (host.mcp) host.mcp.close();
     });
     // A transparent window made right at startup can come up opaque on some X11 setups; the
     // compositor needs a moment after the app is ready.

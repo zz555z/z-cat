@@ -135,7 +135,26 @@ final class PairCheck {
 
 let app = NSApplication.shared
 let arguments = CommandLine.arguments
-if let i = arguments.firstIndex(of: "--pair-check"), i + 1 < arguments.count {
+if arguments.contains("--mcp") {
+    // Stdio MCP transport. This helper does not run a UI: an MCP client (Claude Code, Cursor …)
+    // launches it and speaks JSON-RPC over stdin/stdout, and each `set_agent_status` is forwarded
+    // to the running ZCat's own HTTP MCP endpoint so the visible cat reacts. If ZCat is not
+    // running the forwarding quietly no-ops.
+    let forward = MCPServer { status, text, ttl in
+        var req = URLRequest(url: URL(string: "http://127.0.0.1:\(MCPServer.port)/mcp")!)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        var args: [String: Any] = ["status": status]
+        if let text { args["text"] = text }
+        if let ttl { args["ttlMs"] = ttl }
+        let payload: [String: Any] = ["jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": ["name": "set_agent_status", "arguments": args]]
+        req.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+        URLSession.shared.dataTask(with: req).resume()
+    }
+    forward.runStdio()
+    exit(0)
+} else if let i = arguments.firstIndex(of: "--pair-check"), i + 1 < arguments.count {
     let check = MainActor.assumeIsolated { PairCheck(dir: URL(fileURLWithPath: arguments[i + 1])) }
     app.setActivationPolicy(.accessory)
     MainActor.assumeIsolated { check.start() }

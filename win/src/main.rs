@@ -10,6 +10,7 @@ mod elevate;
 mod hook;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod keymap;
+mod mcp;
 mod store;
 
 use std::collections::HashMap;
@@ -1232,6 +1233,11 @@ fn toggle_admin(app: &AppHandle) {
 /// otherwise behind the UAC prompt. Returns false when this process should quit at once.
 fn prepare_launch() -> bool {
     let args: Vec<String> = std::env::args().collect();
+    // Stdio MCP helper mode: no UI, just speak JSON-RPC to the client and forward to the running
+    // ZCat. Handled in `main` before this returns; nothing else to prepare.
+    if args.iter().any(|arg| arg == "--mcp") {
+        return true;
+    }
     if let Some(pid) = args.iter().position(|arg| arg == "--after").and_then(|i| args.get(i + 1)?.parse().ok()) {
         elevate::wait_for_exit(pid);
         return true;
@@ -1593,11 +1599,17 @@ fn setup(app: &AppHandle) -> tauri::Result<()> {
     rebuild_menu(app);
     start_update_checks(app);
     sync_autostart(app);
+    mcp::start_http(app.clone());
     log(&format!("started v{} elevated={}", app.package_info().version, elevate::is_elevated()));
     Ok(())
 }
 
 fn main() {
+    if std::env::args().any(|arg| arg == "--mcp") {
+        // Stdio MCP transport: forwards to the running ZCat's HTTP endpoint; runs no UI.
+        mcp::run_stdio();
+        return;
+    }
     if !prepare_launch() {
         return;
     }
