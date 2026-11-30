@@ -147,6 +147,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         get { defaults.string(forKey: "pairMode") ?? "play" }
         set { defaults.set(newValue, forKey: "pairMode") }
     }
+    /// "cat" (the 3D cat) or "ghidorah" (the 2D three-headed sprite pet).
+    var species: String {
+        get { defaults.string(forKey: "species") ?? "cat" }
+        set { defaults.set(newValue, forKey: "species") }
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -305,7 +310,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 "softPoints": softPoints, "gloves": gloves, "cable": mouseCable, "board": keyboardColor, "opacity": opacity,
                 "privacy": privacy, "sleepAfter": sleepAfter > 0 ? sleepAfter : 1e9, "tune": tune,
                 "sound": sound, "festival": festival, "cup": cup, "pomodoro": cat.isMain && pomodoro,
-                "role": role, "persist": cat.isMain]
+                "role": role, "persist": cat.isMain, "species": species]
     }
 
     func pushOptions() {
