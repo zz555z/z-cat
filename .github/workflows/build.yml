@@ -328,6 +328,20 @@ jobs:
           WINDOWS: ${{ needs.plan.outputs.windows }}
           LINUX: ${{ needs.plan.outputs.linux }}
         run: |
+          # Each platform artifact is downloaded into out/, but the upload-artifact action keeps
+          # its inner path structure, so nested dirs like out/build and out/dist can appear.
+          # Flatten to plain files and drop everything that is not a release asset.
+          mkdir -p release
+          find out -maxdepth 3 -type f \
+            \( -name 'ZCat-*' -o -name 'latest*.json' -o -name 'latest*.yml' \
+               -o -name 'ZCat-macOS.zip.sha256' \) -exec cp -f {} release/ \; 2>/dev/null || true
+          rm -rf out
+          mv release out
+          ls -l out
+          if [ -z "$(ls -A out 2>/dev/null)" ]; then
+            echo "No release assets were collected" >&2
+            exit 1
+          fi
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             # A re-run: replace what this run built, keep the rest.
             gh release upload "$GITHUB_REF_NAME" out/* --clobber
@@ -354,8 +368,6 @@ jobs:
             fi
           fi
           ls -l out
-          # Only public installer files belong in a release; macOS artifact trees are not released.
-          rm -rf out/ZCat.app out/*.app out/arch out/web out/Contents out/MacOS out/Resources 2>/dev/null || true
           # Notes list the pull requests merged since the previous release.
           if [ -n "$previous" ]; then
             gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" \
