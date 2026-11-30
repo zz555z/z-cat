@@ -30,6 +30,8 @@
   const pupilMat = overlay('#141414');
   const whiskerMat = overlay('#dedcd4');
   const noseMat = overlay('#2a2a2a');
+  // Lynx ear-tuft strands: a flat dark overlay, tinted per coat in setLook.
+  const tuftMat = overlay('#3a2a1e');
   const mouthMat = overlay('#2a2a2a');
   const blushMat = new THREE.MeshBasicMaterial({ color: '#f08a8a', transparent: true, opacity: 0, depthTest: false });
 
@@ -457,15 +459,27 @@
   head.position.set(0, 0.42, 0.04);
   headPivot.add(head);
   // Big round chibi head with full cheeks: widest at the cheeks below the eyes, softer over the brow.
+  // Face tuning: cheek puff, jaw taper, brow slack. Defaults reproduce the original chibi head.
+  const headShape = { cheek: 0.08, jaw: 0.08, brow: 0.06, cheekY: 0.38, cheekW: 0.4, snout: 0, flatTop: 0 };
   const R = V(0.56, 0.47, 0.47);
   const headGeo = new THREE.SphereGeometry(1, 64, 44);
-  const p = headGeo.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const y = p.getY(i);
-    const cheek = 1 + 0.08 * Math.exp(-(((y + 0.38) / 0.4) ** 2)) - 0.08 * (y + 0.2);
-    p.setXYZ(i, p.getX(i) * cheek, y > 0 ? y * (1 - 0.06 * y) : y * 0.96, p.getZ(i));
+  function sculptHead() {
+    const p = headGeo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i);
+      const x = p.getX(i), z = p.getZ(i);
+      const cheek = 1 + headShape.cheek * Math.exp(-(((y + headShape.cheekY) / headShape.cheekW) ** 2)) - headShape.jaw * (y + 0.2);
+      // snout: push the lower-front of the face forward and down a touch for a longer square muzzle.
+      const front = Math.max(0, z);
+      const low = Math.max(0, -y);
+      const dz = headShape.snout * 0.14 * low * front;
+      // flatTop: flatten the crown so the skull reads square rather than domed.
+      const yy = y > 0 ? y * (1 - headShape.brow * y) * (1 - headShape.flatTop * 0.15 * y) : y * 0.96;
+      p.setXYZ(i, x * cheek, yy, z + dz);
+    }
+    headGeo.computeVertexNormals();
   }
-  headGeo.computeVertexNormals();
+  sculptHead();
   const headMesh = new THREE.Mesh(headGeo, fur.head);
   headMesh.scale.copy(R);
   headMesh.renderOrder = 0.6;   // after the ear outlines, see `ears`
@@ -595,17 +609,30 @@
     r.renderOrder = 0.5;
     e.renderOrder = 0.6;
     g.add(r, e);
+    // Lynx tuft: a fan of short strands at the ear tip, in the ear's own (unflattened) group
+    // space so it is not squashed by `e`'s z-scale. The tip sits near group y = 0.37*EAR_STRETCH.
+    const tuft = new THREE.Group();
+    for (let k = 0; k < 5; k++) {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.16, 6), tuftMat);
+      cone.position.set((k - 2) * 0.03, 0.08, 0);
+      cone.rotation.z = (k - 2) * 0.13;
+      tuft.add(cone);
+    }
+    tuft.position.set(0, 0.37 * EAR_STRETCH - 0.015, 0.02);
+    tuft.visible = false;
+    g.add(tuft);
     head.add(g);
     // `tilt`: how far the ear leans out at rest; the behaviour adds its swivel to it.
-    const ear = { group: g, mesh: e, rim: r, s, tilt: 0.2, meet: V() };
+    const ear = { group: g, mesh: e, rim: r, tuft, s, tilt: 0.2, meet: V() };
     placeEar(ear, 1);
     return ear;
   });
 
   // Eyes sit on the face surface and face along its normal.
   const disc = new THREE.CircleGeometry(1, 36);
+  const eyeShape = { spacing: 0.235, y: 0.04, irisX: 0.155, irisY: 0.14, pupilX: 0.05, pupilY: 0.11 };
   const eyes = [-1, 1].map(s => {
-    const lx = s * 0.235, ly = 0.04;
+    const lx = s * eyeShape.spacing, ly = eyeShape.y;
     const lz = R.z * Math.sqrt(Math.max(0, 1 - (lx / R.x) ** 2 - (ly / R.y) ** 2));
     const g = new THREE.Group();
     g.position.set(lx, ly, lz + 0.005);
@@ -613,10 +640,10 @@
     g.quaternion.setFromUnitVectors(V(0, 0, 1), normal);
     const eyeMat = eyeMats[s < 0 ? 0 : 1];
     const iris = new THREE.Mesh(disc, eyeMat);
-    iris.scale.set(0.155, 0.14, 1);
+    iris.scale.set(eyeShape.irisX, eyeShape.irisY, 1);
     iris.renderOrder = 10;
     const pupil = new THREE.Mesh(disc, pupilMat);
-    pupil.scale.set(0.05, 0.11, 1);
+    pupil.scale.set(eyeShape.pupilX, eyeShape.pupilY, 1);
     pupil.position.z = 0.002;
     pupil.renderOrder = 11;
     // Catchlights, the big one up and towards the outside: the single biggest cuteness cue.
@@ -640,6 +667,18 @@
     setLid(eye, 1);
     return eye;
   });
+  // Re-place each eye on the (possibly re-sculpted) face so it stays glued to the surface.
+  function placeEyes() {
+    for (const e of eyes) {
+      const s = e.s, lx = s * eyeShape.spacing, ly = eyeShape.y;
+      const lz = R.z * Math.sqrt(Math.max(0, 1 - (lx / R.x) ** 2 - (ly / R.y) ** 2));
+      e.group.position.set(lx, ly, lz + 0.005);
+      e.group.quaternion.setFromUnitVectors(V(0, 0, 1),
+        V(lx / (R.x * R.x), ly / (R.y * R.y), lz / (R.z * R.z)).normalize());
+      e.iris.scale.set(eyeShape.irisX, eyeShape.irisY, 1);
+      e.pupil.scale.set(eyeShape.pupilX, eyeShape.pupilY, 1);
+    }
+  }
   // The closed eye's line: `k` 1 is the soft ‿ of a sleeping or contented cat, -1 the ^ of a happy
   // squeeze (a bit bolder), in between blends.
   function setLid(eye, k) {
@@ -1124,12 +1163,54 @@
   // `softPoints`: colourpoint coats fade into their points instead of a crisp cut-paper edge.
   // `cable`, `board` and `opacity` are for the desk and the whole picture: the mouse cord, the
   // keyboard's colours, and how see-through everything is (so the text under it shows).
-  const look = { style: '2d', coat: 'black', pattern: 'auto', eye: 'auto', shine: 'classic', blush: false, whiskers: true, collar: 'none',
+  const look = { style: '2d', shape: null, coat: 'black', pattern: 'auto', eye: 'auto', shine: 'classic', blush: false, whiskers: true, collar: 'none',
     softPoints: true, cable: true, board: 'cream', opacity: 1, gloves: 'auto' };
   // 手套颜色: the paws' colour and their toe creases. 'auto' is the coat's own (black paws on a
   // black cat, white socks on a tuxedo).
   const GLOVES = { white: { paw: '#f7f6f0', toe: '#b9b7ae' }, black: { paw: '#1d1d1c', toe: '#4a4a46' },
     pink: { paw: '#f7c9d3', toe: '#d998a7' } };
+  // Shape presets: how much the face reads as a real cat vs. the chibi sticker default.
+  // Each preset drives the same sculpting used by setLook: head size, cheek puff, jaw taper,
+  // brow slack, eye spacing/size and ear scale. 'maine' follows the breed's squarer skull,
+  // high cheekbones, long nose and big wide-set ears with tufts.
+  const SHAPES = {
+    chibi: { head: [0.56, 0.47, 0.47], cheek: 0.08, jaw: 0.08, brow: 0.06,
+             space: 0.235, eyeY: 0.04, irisX: 0.155, irisY: 0.14, pupilX: 0.05, pupilY: 0.11, ear: 1 },
+    realistic: { head: [0.50, 0.47, 0.45], cheek: 0.03, jaw: 0.12, brow: 0.02,
+                 space: 0.205, eyeY: 0.055, irisX: 0.125, irisY: 0.115, pupilX: 0.042, pupilY: 0.095, ear: 0.92 },
+    // Maine Coon: square muzzle, flatter brow, wider head, further-apart eyes, big tall ears.
+    maine: { head: [0.52, 0.46, 0.46], cheek: -0.02, jaw: 0.16, brow: 0.0,
+             space: 0.24, eyeY: 0.05, irisX: 0.13, irisY: 0.12, pupilX: 0.045, pupilY: 0.1, ear: 1.22, tuft: true, snout: 1, flatTop: 1 },
+    // Tuxedo / black / calico: leaner wedge face, slightly narrow set eyes.
+    wedge: { head: [0.52, 0.48, 0.45], cheek: 0.05, jaw: 0.1, brow: 0.04,
+             space: 0.215, eyeY: 0.045, irisX: 0.135, irisY: 0.13, pupilX: 0.045, pupilY: 0.1, ear: 1.02 },
+    // Siamese / ragdoll: long triangular wedge with wide-set, almond eyes.
+    wedgeWide: { head: [0.50, 0.49, 0.44], cheek: 0.02, jaw: 0.14, brow: 0.03,
+                 space: 0.25, eyeY: 0.045, irisX: 0.13, irisY: 0.115, pupilX: 0.042, pupilY: 0.095, ear: 1.08 },
+    // Devon: big round eyes, huge low-set ears, narrow head.
+    devon: { head: [0.50, 0.48, 0.44], cheek: 0.02, jaw: 0.06, brow: 0.03,
+             space: 0.25, eyeY: 0.05, irisX: 0.175, irisY: 0.165, pupilX: 0.05, pupilY: 0.1, ear: 1.45 },
+    // Round-faced breeds (orange, blue, silver, lihua): gentle round, medium eyes.
+    round: { head: [0.55, 0.49, 0.47], cheek: 0.09, jaw: 0.06, brow: 0.05,
+             space: 0.23, eyeY: 0.045, irisX: 0.15, irisY: 0.135, pupilX: 0.05, pupilY: 0.105, ear: 0.98 },
+  };
+  function applyShape(name) {
+    const sh = SHAPES[name] || SHAPES.chibi;
+    for (const e of ears) e.tuft.visible = !!sh.tuft;
+    R.set(sh.head[0], sh.head[1], sh.head[2]);
+    headMesh.scale.copy(R);
+    headRim.scale.set(R.x + 0.024, R.y + 0.024, R.z + 0.02);
+    chinLine.scale.copy(R);
+    headShape.cheek = sh.cheek; headShape.jaw = sh.jaw; headShape.brow = sh.brow;
+    headShape.snout = sh.snout || 0; headShape.flatTop = sh.flatTop || 0;
+    sculptHead();
+    eyeShape.spacing = sh.space; eyeShape.y = sh.eyeY;
+    eyeShape.irisX = sh.irisX; eyeShape.irisY = sh.irisY;
+    eyeShape.pupilX = sh.pupilX; eyeShape.pupilY = sh.pupilY;
+    placeEyes();
+    return sh.ear;
+  }
+
   function setLook(o) {
     Object.assign(look, o);
     const c = COATS[look.coat] || COATS.black;
@@ -1137,8 +1218,9 @@
     const solid = look.style === '3d';
     coat.cheek = c.cheek || 0;
     K.setFur({ ...c, dark: c.tabby || c.fur, stripes: striped ? 1 : 0, softPoints: look.softPoints ? 1 : 0, shade: solid ? c.shade : 0 });
-    // Big ears lean further out, set low and wide on the head as a Devon's are.
-    for (const e of ears) placeEar(e, c.ears || 1);
+    const shapeEar = applyShape(o.shape || c.shape || 'chibi');
+    // Big ears lean further out; the shape preset can scale the ear as well.
+    for (const e of ears) placeEar(e, (c.ears || 1) * shapeEar);
     K.mouseProp.setStyle(look.style);
     K.mouseProp.setCable(look.cable !== false);
     K.keyboard.setTheme(look.board);
@@ -1153,6 +1235,7 @@
     toeMat.color.set(glove.toe);
     whiskerMat.color.set(c.whisker);
     noseMat.color.set(c.nose || c.fur);
+    tuftMat.color.set(c.tuft || c.ink || c.fur);
     mouthMat.color.set(c.mouth || c.fur);
     face.visible = !!c.nose;
     const eye = look.eye === 'auto' ? c.eye : look.eye;

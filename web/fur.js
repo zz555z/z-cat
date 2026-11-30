@@ -23,6 +23,7 @@
     uSoftPoints: { value: 0 },  // 1: the colourpoints fade in gradually, as in 1.0.4
     uInnerAmt: { value: 0 },
     uShade: { value: 0 },
+    uMuzzleW: { value: 0 },   // 0 default chibi muzzle, 1 wide square muzzle
   };
 
   const vertex = `
@@ -48,7 +49,7 @@
 
   const fragment = `
     uniform vec3 uFur, uLight, uDark, uPatchA, uPatchB, uPoint, uInner;
-    uniform float uStripes, uMuzzle, uBib, uCalico, uTuxedo, uPoints, uSoftPoints, uInnerAmt, uShade;
+    uniform float uStripes, uMuzzle, uBib, uCalico, uTuxedo, uPoints, uSoftPoints, uInnerAmt, uShade, uMuzzleW;
     varying vec3 vRest;
     varying vec3 vNormal;
     varying float vAlong;
@@ -83,8 +84,11 @@
           point = mix(blob(q, vec2(0.0, -0.3), vec2(0.64, 0.54)),
                       1.0 - smoothstep(0.62, 1.0, length((q - vec2(0.0, -0.2)) / vec2(0.74, 0.74))), uSoftPoints);
           // Two lobes under the nose and a little chin: the classic pale cat muzzle.
-          float m = max(max(blob(q, vec2(-0.2, -0.47), vec2(0.27, 0.22)), blob(q, vec2(0.2, -0.47), vec2(0.27, 0.22))),
-                        blob(q, vec2(0.0, -0.66), vec2(0.26, 0.18)));
+          float mw = mix(0.27, 0.36, uMuzzleW);          // wider lobes for a square Maine muzzle
+          float mh = mix(0.22, 0.26, uMuzzleW);
+          float m = max(max(blob(q, vec2(-mix(0.2, 0.23, uMuzzleW), -0.47), vec2(mw, mh)),
+                            blob(q, vec2(mix(0.2, 0.23, uMuzzleW), -0.47), vec2(mw, mh))),
+                        blob(q, vec2(0.0, -0.66), vec2(mix(0.26, 0.3, uMuzzleW), 0.18)));
           light = max(light, m * uMuzzle);
           // Tuxedo blaze: the muzzle widens and runs up between the eyes.
           float blaze = max(m, blob(q, vec2(0.0, -0.1), vec2(0.12, 0.42)) * step(q.y, 0.35));
@@ -187,6 +191,6 @@
   // Writes a coat: colours plus how strongly each marking shows (0 hides it).
   K.setFur = f => {
     for (const k of ['fur', 'light', 'dark', 'patchA', 'patchB', 'point', 'inner']) U['u' + k[0].toUpperCase() + k.slice(1)].value.set(f[k] || f.fur);
-    for (const k of ['stripes', 'muzzle', 'bib', 'calico', 'tuxedo', 'points', 'softPoints', 'innerAmt', 'shade']) U['u' + k[0].toUpperCase() + k.slice(1)].value = f[k] || 0;
+    for (const k of ['stripes', 'muzzle', 'bib', 'calico', 'tuxedo', 'points', 'softPoints', 'innerAmt', 'shade', 'muzzleW']) U['u' + k[0].toUpperCase() + k.slice(1)].value = f[k] || 0;
   };
 })();

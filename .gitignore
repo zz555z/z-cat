@@ -28,3 +28,6 @@ tools/site/node_modules/
 linux/node_modules/
 linux/dist/
 linux/input/target/
+
+# Local preview renders and downloaded reference photos
+preview/
