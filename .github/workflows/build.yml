@@ -63,7 +63,13 @@ jobs:
                 echo "tag $GITHUB_REF_NAME matches none of mac/Info.plist ($mac_version), win/package.json ($win_version) and linux/package.json ($linux_version)" >&2
                 exit 1
               fi
-              signed=true ;;
+              # Unsigned unless the release signing secrets exist, so forks and unconfigured
+              # repos still produce downloadable artifacts instead of failing on restore.
+              if [ -n "${{ secrets.MAC_SIGNING_KEYCHAIN }}" ] && [ -n "${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}" ]; then
+                signed=true
+              else
+                signed=false
+              fi ;;
             pull_request)
               changed="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD" --paginate --jq '.files[].filename')"
               grep -qE '^(mac|web)/|^\.github/workflows/build\.yml$' <<<"$changed" && mac=true || mac=false
@@ -72,7 +78,11 @@ jobs:
               signed=false ;;
             *)
               mac=true; windows=true; linux=true
-              [ "$GITHUB_REF" = refs/heads/main ] && signed=true || signed=false ;;
+              if [ "$GITHUB_REF" = refs/heads/main ] && [ -n "${{ secrets.MAC_SIGNING_KEYCHAIN }}" ] && [ -n "${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}" ]; then
+                signed=true
+              else
+                signed=false
+              fi ;;
           esac
           echo "mac=$mac windows=$windows linux=$linux signed=$signed"
           { echo "mac=$mac"; echo "windows=$windows"; echo "linux=$linux"; echo "signed=$signed"; } >> "$GITHUB_OUTPUT"
@@ -119,15 +129,20 @@ jobs:
           want="$(openssl x509 -in signing/cert.pem -noout -fingerprint -sha1 | sed 's/.*=//; s/://g' | tr 'A-F' 'a-f')"
           codesign -d -r- build/ZCat.app 2>&1 | tee /dev/stderr | grep -q "certificate leaf = H\"$want\""
 
+      - name: Package app (unsigned build)
+        if: needs.plan.outputs.signed != 'true'
+        run: mkdir -p dist && ditto -c -k --keepParent build/ZCat.app dist/ZCat-macOS.zip
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: needs.plan.outputs.signed == 'true'
+        if: always()
         with:
           name: zcat-mac
           path: |
+            build/ZCat.app
             dist/ZCat-macOS.zip
             dist/ZCat-macOS.zip.sha256
             dist/latest-mac.json
-          if-no-files-found: error
+          if-no-files-found: warn
 
   windows:
     needs: plan
@@ -182,7 +197,11 @@ jobs:
           mkdir -p out
           cp target/release/bundle/nsis/ZCat_"$version"_x64-setup.exe out/ZCat-Windows-Setup.exe
           ls -l out
-          [ -f target/release/bundle/nsis/ZCat_"$version"_x64-setup.exe.sig ] || exit 0
+          # Only signed builds carry the updater signature and manifest; unsigned builds skip them.
+          if [ ! -f target/release/bundle/nsis/ZCat_"$version"_x64-setup.exe.sig ]; then
+            echo "unsigned build: skipping updater manifest"
+            exit 0
+          fi
           url="https://github.com/zz555z/z-cat/releases/download/v$version/ZCat-Windows-Setup.exe"
           date="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           VERSION="$version" URL="$url" DATE="$date" \
@@ -215,7 +234,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: zcat-windows
-          path: win/out/*
+          path: win/out/ZCat-Windows-Setup.exe
           if-no-files-found: error
 
   # Nothing to sign, so no release environment. The checks run the packaged app, extracted from
@@ -269,9 +288,9 @@ jobs:
         with:
           name: zcat-linux
           path: |
-            linux/dist/ZCat-Linux.AppImage
-            linux/dist/ZCat-Linux.deb
-            linux/dist/latest-linux.yml
+            dist/ZCat-Linux.AppImage
+            dist/ZCat-Linux.deb
+            dist/latest-linux.yml
           if-no-files-found: error
 
   publish:
@@ -335,6 +354,8 @@ jobs:
             fi
           fi
           ls -l out
+          # Only public installer files belong in a release; macOS artifact trees are not released.
+          rm -rf out/ZCat.app out/*.app out/arch out/web out/Contents out/MacOS out/Resources 2>/dev/null || true
           # Notes list the pull requests merged since the previous release.
           if [ -n "$previous" ]; then
             gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" \
