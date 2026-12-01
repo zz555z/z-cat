@@ -13,8 +13,7 @@
   // `role`: 'both', or with two cats 'keys' (this one only types) and 'mouse' (this one only works
   // the mouse). `persist`: whether this cat writes the shared memory.
   const opts = { privacy: false, sleepAfter: 60, sound: false, festival: true, cup: true, pomodoro: false,
-    role: 'both', persist: true, outfit: null, species: 'cat' };
-  const isKaiju = () => opts.species === 'ghidorah' && K.ghidorah;
+    role: 'both', persist: true, outfit: null };
   const S = {
     lastInput: now(), lastKey: -100, lastMouse: -100, mouseDown: false,
     cursor: null, cursorSeen: -100, petting: false, petUntil: 0, petX: 0,
@@ -1571,26 +1570,6 @@
     if (!busy && ++frame % 3 !== 0) return;
     last = t;
     update(t, dt);
-    // Sprite species: keep the 3D keyboard, hide the cat body/parts + cup + mouse.
-    if (isKaiju()) {
-      const kbGroup = K.keyboard && K.keyboard.group;
-      const mouseGroup = K.mouseProp && K.mouseProp.group;
-      for (const obj of scene.children) {
-        if (obj === K.ghidorah.plane) { obj.visible = true; continue; }
-        if (obj === kbGroup) { obj.visible = opts.role !== 'mouse'; continue; }
-        obj.visible = false;   // cat body, cup, mouse, etc.
-      }
-      if (mouseGroup) mouseGroup.visible = false;
-    }
-    if (isKaiju()) {
-      const typingNow = !S.asleep && (t - S.lastKey < 0.6 || S.mouseDown) && !S.nag;
-      if (S.asleep) K.ghidorah.setMood('sleep', 0.4), K.ghidorah.setTyping(false);
-      else if (S.cross) K.ghidorah.setMood('angry', 0.5), K.ghidorah.setTyping(false);
-      else if (t < S.petUntil) K.ghidorah.setMood('pet', 0.5), K.ghidorah.setTyping(false);
-      else if (typingNow) K.ghidorah.setTyping(true);
-      else K.ghidorah.setTyping(false);
-      K.ghidorah.tick(t, dt);
-    }
     renderer.render(scene, camera);
     if (S.rec) capture(t);
     if (S.cursor) {
@@ -1693,21 +1672,6 @@
         for (const g of TUNING_SCHEMA) for (const it of g.items) TUNING[it.key] = it.key in o.tune ? o.tune[it.key] : it.def;
       }
       cat.setLook(Object.fromEntries(Object.entries(o).filter(([k]) => k in cat.look)));
-      if (K.ghidorah) {
-        const showKaiju = opts.species === 'ghidorah';
-        K.ghidorah.setVisible(showKaiju);
-        if (!showKaiju) {
-          // Restore the 3D cat, keyboard, cup and mouse when coming back from the sprite.
-          for (const obj of scene.children) obj.visible = (obj !== K.ghidorah.plane);
-          if (K.keyboard && K.keyboard.group) K.keyboard.group.visible = opts.role !== 'mouse';
-          if (K.cup && K.cup.group) K.cup.group.visible = true;
-          if (K.mouseProp && K.mouseProp.group) K.mouseProp.group.visible = opts.role !== 'keys';
-          if (K.cat.whiskers) K.cat.whiskers.forEach(w => w.visible = opts.whiskers);
-        }
-        // Visibility for sprite vs 3D is enforced every frame in the render loop (so per-frame
-        // update code cannot re-show 3D parts); here we only set the sprite plane.
-        if (showKaiju) K.ghidorah.show('idle');
-      }
       keyboard.group.visible = opts.role !== 'mouse';
       mouseProp.setVisible(opts.role !== 'keys');
       life.setPersist(opts.persist);

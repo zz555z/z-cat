@@ -151,8 +151,6 @@ struct Settings {
     /// "play": both cats have a keyboard and mouse; "split": the main cat types, the second works the mouse.
     pair_mode: String,
     coat2: String,
-    /// "cat" (3D cat) or "ghidorah" (2D sprite pet).
-    species: String,
 }
 
 impl Host {
@@ -191,7 +189,6 @@ impl Host {
             second_cat: self.store.get("secondCat") == Some(&Value::Bool(true)),
             pair_mode: text("pairMode", "play"),
             coat2: text("cat2.coat", "orange"),
-            species: text("species", "cat"),
             coat,
         }
     }
@@ -310,7 +307,6 @@ fn options(app: &AppHandle, label: &str) -> Value {
         "pomodoro": main && pomodoro,
         "role": role,
         "persist": main,
-        "species": s.species,
     })
 }
 
@@ -975,10 +971,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         action(app, "record", "拍一张动图（3 秒）")?,
         separator(app)?,
     ];
-    let mut look = vec![submenu(app, "角色", choice(app, "species", &json!(s.species), &[
-        ("猫咪", json!("cat")), ("三头基多拉", json!("ghidorah")),
-    ])?)?];
-    if s.species != "ghidorah" {
+    let mut look = Vec::new();
     look.push(submenu(app, "毛色", choice(app, "coat", &json!(coat), &coats)?)?);
     // Only coats whose stripes would show get the choice; black and white stay plain.
     if coat == "orange" || coat == "grey" {
@@ -1028,7 +1021,6 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     look.push(toggle(app, "腮红", "blush", s.blush)?);
     look.push(toggle(app, "胡须", "whiskers", s.whiskers)?);
     look.push(toggle(app, "节日装扮", "festival", s.festival)?);
-    }
     items.push(submenu(app, "外观", look)?);
     items.push(submenu(app, "桌面", vec![
         submenu(app, "键盘颜色", choice(app, "keyboardColor", &json!(s.keyboard_color), &[

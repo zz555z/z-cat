@@ -150,12 +150,7 @@ extension AppDelegate {
 
     /// The cat itself: coat and size first, then the details.
     private func lookItems() -> [NSMenuItem] {
-        // Species first: the 3D cat, or the 2D three-headed Ghidorah sprite.
-        var items = [submenu("角色", [("猫咪", "cat"), ("三头基多拉", "ghidorah")], selected: species) { app, v in
-            app.species = v
-        }]
-        // The cat-only look options are pointless for the sprite; hide them when Ghidorah is picked.
-        if species == "ghidorah" { return items }
+        var items: [NSMenuItem] = []
         items.append(submenu("毛色", coatOptions, selected: coat) { $0.coat = $1 })
         // Only coats whose stripes would show get the choice; black and white stay plain.
         if coat == "orange" || coat == "grey" {

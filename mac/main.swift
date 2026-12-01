@@ -1,5 +1,31 @@
 import Cocoa
 import WebKit
+import Darwin
+
+/// Kept open for the lifetime of the normal app process. Finder usually focuses an app that is
+/// already running, but launch services can still start a second copy (for example, after opening
+/// another copy of the bundle). The command-line check modes below intentionally do not take it.
+private var instanceLockDescriptor: Int32 = -1
+
+private func acquireInstanceLock() -> Bool {
+    let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    let directory = support.appendingPathComponent("ZCat", isDirectory: true)
+    do {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    } catch {
+        return false
+    }
+
+    let lockURL = directory.appendingPathComponent("instance.lock")
+    let descriptor = lockURL.path.withCString { open($0, O_CREAT | O_RDWR | O_CLOEXEC, mode_t(0o600)) }
+    guard descriptor >= 0 else { return false }
+    guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
+        close(descriptor)
+        return false
+    }
+    instanceLockDescriptor = descriptor
+    return true
+}
 
 /// `ZCat --snapshot <file.png> [--js <setup>]` renders the bundled scene in the app's own WKWebView,
 /// presses a key, and writes what WebKit drew. Used to check WebGL and transparency.
@@ -152,6 +178,7 @@ if let i = arguments.firstIndex(of: "--pair-check"), i + 1 < arguments.count {
     MainActor.assumeIsolated { runner.start() }
     app.run()
 } else {
+    guard acquireInstanceLock() else { exit(0) }
     let delegate = MainActor.assumeIsolated { AppDelegate() }
     app.delegate = delegate
     app.run()

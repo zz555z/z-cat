@@ -91,7 +91,6 @@ function settings() {
   const tune = store.get('tune');
   return {
     style: text('style', '2d'),
-    species: text('species', 'cat'),
     coat,
     pattern: text(`pattern.${coat}`, 'auto'),
     eye: text('eyeColor', 'auto'),
@@ -188,7 +187,6 @@ function options(id) {
     pomodoro: main && host.pomodoro,
     role,
     persist: main,
-    species: s.species || 'cat',
   };
 }
 
@@ -655,8 +653,7 @@ function buildMenu() {
     action('拍一张动图（3 秒）', () => jsTo(PANEL, 'cat.record(3)')),
     separator,
   ];
-  const look = [submenu('角色', choice('species', s.species, [['猫咪', 'cat'], ['三头基多拉', 'ghidorah']]))];
-  if (s.species !== 'ghidorah') {
+  const look = [];
   look.push(submenu('毛色', choice('coat', coat, COATS)));
   // Only coats whose stripes would show get the choice; black and white stay plain.
   if (coat === 'orange' || coat === 'grey') {
@@ -690,7 +687,6 @@ function buildMenu() {
   look.push(toggle('腮红', 'blush', s.blush));
   look.push(toggle('胡须', 'whiskers', s.whiskers));
   look.push(toggle('节日装扮', 'festival', s.festival));
-  }
   items.push(submenu('外观', look));
   items.push(submenu('桌面', [
     submenu('键盘颜色', choice('keyboardColor', s.keyboardColor, [['奶白', 'cream'], ['黑灰', 'dark'], ['樱粉', 'pink'], ['薄荷', 'mint']])),
