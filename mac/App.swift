@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var menuTrackingDepth = 0
     var menuNeedsRefresh = true
     var menuTickTimer: Timer?
+    private var deepSleep = false
     var tapRetry: Timer?
     var statusTimer: Timer?
     var eventTap: CFMachPort?
@@ -168,11 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         RunLoop.main.add(check, forMode: .common)
         heldCheck = check
-        let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
-        }
-        RunLoop.main.add(t, forMode: .common)
-        menuTickTimer = t
+        startTickTimer()
         // Online update checks are disabled for this customized build; updater implementation remains available.
     }
 
@@ -190,20 +187,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let origin = savedOrigin(for: cat) ?? CGPoint(x: panel.frame.minX - size.width * 0.72, y: panel.frame.minY)
             cat.panel.setFrame(CGRect(origin: origin, size: size), display: true)
             if panel.isVisible { cat.panel.orderFrontRegardless() }
+            refreshDeepSleep()
         } else if !on, cats.count > 1 {
             let cat = cats.removeLast()
             cat.panel.orderOut(nil)
             cat.webView.configuration.userContentController.removeScriptMessageHandler(forName: "cat")
             main.js("cat.friend(null)")
+            refreshDeepSleep()
         }
         pushOptions()
         refreshMenus()
     }
 
     func pageLoaded(_ cat: CatPanel) {
+        cat.deepSleep = false
+        refreshDeepSleep()
         // The main cat keeps the memory; hand it over before anything else happens.
         if cat.isMain { cat.js("cat.memory(\(memoryJSON))") }
         pushOptions(to: cat)
+        if isTrackingMenu { cat.js("cat.freeze()") }
         cat.lastFriend = nil
         guard cat.isMain, statusReports else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.reportStatus() }
@@ -317,6 +319,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         cat.js("cat.options(\(json))")
     }
 
+    private func refreshDeepSleep() {
+        let active = !cats.isEmpty && cats.allSatisfy(\.deepSleep)
+        guard deepSleep != active else { return }
+        deepSleep = active
+        if !isTrackingMenu { startTickTimer() }
+    }
+
+    func startTickTimer() {
+        menuTickTimer?.invalidate()
+        let interval = deepSleep ? 1.0 / 30 : 1.0 / 60
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        menuTickTimer = timer
+    }
+
     /// Input and anything else every cat should hear.
     func js(_ script: String) {
         for cat in cats { cat.js(script) }
@@ -364,6 +383,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else if cat.isMain, let memory = body["memory"] as? [String: Any] {
             if let data = try? JSONSerialization.data(withJSONObject: memory) { defaults.set(data, forKey: "memory") }
             stats.memoryChanged()
+        } else if let deepSleep = body["deepSleep"] as? Bool {
+            cat.deepSleep = deepSleep
+            refreshDeepSleep()
         } else if let file = body["saveFile"] as? [String: Any], let name = file["name"] as? String,
                   let base64 = file["base64"] as? String {
             saveToPictures(name: name, base64: base64)

@@ -92,11 +92,7 @@ extension AppDelegate {
             self.heldCheck?.fireDate = Date(timeIntervalSinceNow: 0.5)
             self.cats.forEach { $0.js("cat.mouseButtonReset(); cat.unfreeze()") }
             guard self.menuTickTimer == nil else { return }
-            let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.tick() }
-            }
-            RunLoop.main.add(timer, forMode: .common)
-            self.menuTickTimer = timer
+            self.startTickTimer()
         }
     }
 

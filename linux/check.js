@@ -71,6 +71,7 @@ function step(text) {
     return {
       inputReady: host.inputReady,
       keyEvents: host.keyEvents,
+      tickInterval: host.tickInterval,
       cats: [...host.cats.values()].filter(c => c.win && !c.win.isDestroyed()).map(c => ({ id: c.id, ready: c.pageReady, hit: c.hit, bounds: c.win.getBounds() })),
       settings: store.values,
       petting: host.petting,
@@ -105,6 +106,22 @@ function step(text) {
     const cat = await pageOf('index.html');
     assert.strictEqual(await cat.evaluate(() => typeof window.webkit.messageHandlers.cat.postMessage), 'function');
 
+    step('deep sleep lowers frame callbacks and key input wakes the cat');
+    await cat.evaluate(() => cat.sleepNow());
+    await until('the sleeping cat slows the host', async () => (await hostState()).tickInterval === 33);
+    await cat.evaluate(() => { cat.state.ticks = 0; });
+    await sleep(1200);
+    const sleepingTicks = await cat.evaluate(() => cat.state.ticks);
+    assert.ok(sleepingTicks >= 5 && sleepingTicks <= 20, `deep sleep used ${sleepingTicks} frame callbacks in 1.2 seconds`);
+    await main(() => globalThis.zcat.onInput({ t: 'key', code: 'KeyF', down: true }));
+    await until('the host back at its normal rate after a key press', async () => (await hostState()).tickInterval === 16);
+    assert.strictEqual(await cat.evaluate(() => cat.state.asleep), false);
+    await cat.evaluate(() => { cat.state.ticks = 0; });
+    await sleep(500);
+    const awakeTicks = await cat.evaluate(() => cat.state.ticks);
+    assert.ok(awakeTicks >= 15, `awake cat used only ${awakeTicks} frame callbacks in 0.5 seconds`);
+    await main(() => globalThis.zcat.onInput({ t: 'key', code: 'KeyF', down: false }));
+
     step('the menu changes the look, saves it and sends it to the page');
     await click(['外观', '毛色', '暹罗猫']);
     assert.strictEqual((await hostState()).settings.coat, 'siamese');
@@ -130,8 +147,18 @@ function step(text) {
     await until('the second cat', async () => (await hostState()).cats.some(c => c.id === 'panel2' && c.ready));
     const second = app.windows().filter(w => w.url().endsWith('index.html')).find(w => w !== cat);
     await until('the second cat seeing the first', () => second.evaluate(() => !!cat.state.friend));
+    const settleAsleep = () => { cat.sleepNow(); cat.state.sleep = 1; };
+    await cat.evaluate(settleAsleep);
+    await until('the first cat asleep', () => cat.evaluate(() => cat.state.deepSleep));
+    assert.strictEqual((await hostState()).tickInterval, 16, 'one awake cat keeps the normal host rate');
+    await second.evaluate(settleAsleep);
+    await until('both cats asleep', async () => (await hostState()).tickInterval === 33);
+    await second.evaluate(() => cat.mouseMove(5, 0));
+    await until('the second cat wakes', async () => (await hostState()).tickInterval === 16);
     await click(['第二只猫', '陪着它']);
     await until('the second cat gone', async () => (await hostState()).cats.length === 1);
+    assert.strictEqual((await hostState()).tickInterval, 33, 'removing the awake cat restores the slower host rate');
+    await cat.evaluate(() => cat.reset());
 
     step('调节反应… opens with the saved values and saves changes');
     await click(['习性', '调节反应…']);

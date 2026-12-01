@@ -10,6 +10,7 @@ final class CatPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     let panel: NSPanel
     var webView: WebCatView!
     var pageReady = false
+    var deepSleep = false
     var hit = "none"
     var dragging = false
     var lastCursor = CGPoint(x: -1, y: -1)

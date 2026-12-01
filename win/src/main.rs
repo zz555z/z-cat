@@ -84,6 +84,7 @@ struct Drag {
 /// What the host tracks per cat window.
 struct Cat {
     page_ready: bool,
+    deep_sleep: bool,
     /// The page has sent a message, so its script is running.
     answered: bool,
     hit: String,
@@ -94,7 +95,7 @@ struct Cat {
 
 impl Cat {
     fn new() -> Self {
-        Self { page_ready: false, answered: false, hit: "none".into(), last_cursor: (-9999, -9999), last_friend: None }
+        Self { page_ready: false, deep_sleep: false, answered: false, hit: "none".into(), last_cursor: (-9999, -9999), last_friend: None }
     }
 }
 
@@ -332,6 +333,7 @@ fn on_page_ready(app: &AppHandle, label: &'static str) {
         let cat = h.cats.entry(label).or_insert_with(Cat::new);
         let first = !cat.page_ready;
         cat.page_ready = true;
+        cat.deep_sleep = false;
         cat.last_friend = None;
         first && label == PANEL
     };
@@ -599,8 +601,8 @@ fn keep_size(app: &AppHandle, panel: &WebviewWindow, factor: f64) {
     let _ = panel.set_size(want);
 }
 
-/// Feeds hook input and a ~60 fps tick to the main thread, where all the state lives. A tick is
-/// skipped while the previous one is still queued (a menu is open, say) rather than piling up.
+/// Feeds hook input and a 30 or 60 fps tick to the main thread, where all the state lives. A tick
+/// is skipped while the previous one is still queued (a menu is open, say) rather than piling up.
 fn start_pump(app: &AppHandle) {
     let (sink, inputs) = mpsc::channel::<Input>();
     match hook::start(sink.clone()) {
@@ -617,8 +619,7 @@ fn start_pump(app: &AppHandle) {
         .spawn(move || {
             // Holding a sender keeps the channel open even if the hook never started.
             let _sink = sink;
-            let frame = Duration::from_millis(16);
-            let mut next = Instant::now() + frame;
+            let mut next = Instant::now() + Duration::from_millis(16);
             loop {
                 match inputs.recv_timeout(next.saturating_duration_since(Instant::now())) {
                     Ok(input) => {
@@ -626,7 +627,11 @@ fn start_pump(app: &AppHandle) {
                         let _ = app.run_on_main_thread(move || on_input(&app2, input));
                     }
                     Err(RecvTimeoutError::Timeout) => {
-                        next = Instant::now() + frame;
+                        let deep_sleep = {
+                            let h = host(&app);
+                            !h.cats.is_empty() && h.cats.values().all(|cat| cat.deep_sleep)
+                        };
+                        next = Instant::now() + Duration::from_millis(if deep_sleep { 33 } else { 16 });
                         if !queued.swap(true, Ordering::AcqRel) {
                             let (app2, queued) = (app.clone(), queued.clone());
                             let _ = app.run_on_main_thread(move || {
@@ -830,6 +835,10 @@ fn on_cat_message(app: &AppHandle, label: &'static str, message: &Value) {
         update_click_targets(app);
     } else if let Some(ticks) = message.get("ticks").and_then(Value::as_f64) {
         write_status(app, ticks);
+    } else if let Some(deep_sleep) = message.get("deepSleep").and_then(Value::as_bool) {
+        if let Some(cat) = host(app).cats.get_mut(label) {
+            cat.deep_sleep = deep_sleep;
+        }
     } else if let Some(memory) = message.get("memory").filter(|m| m.is_object() && label == PANEL) {
         host(app).store.set("memory", memory.clone());
         stats_memory_changed(app);

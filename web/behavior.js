@@ -7,6 +7,9 @@
   // In dev the clock can be frozen and stepped (`cat.freeze()` / `cat.step(s)`) to film motion frame by frame.
   let frozen = null;
   let pausedDuration = 0;
+  let animationFrame = 0;
+  let sleepTimer = 0;
+  const DEEP_SLEEP_FRAME_MS = 100;
   const now = () => frozen ?? (performance.now() / 1000 - pausedDuration);
 
   const { Spring } = K;
@@ -17,7 +20,7 @@
   const S = {
     lastInput: now(), lastKey: -100, lastMouse: -100, mouseDown: false,
     cursor: null, cursorSeen: -100, petting: false, petUntil: 0, petX: 0,
-    sleep: 0, asleep: false, wakeAt: -100, nextBlink: now() + 3, nextZ: 0,
+    sleep: 0, asleep: false, deepSleep: false, wakeAt: -100, nextBlink: now() + 3, nextZ: 0,
     rub: 0, busyUntil: now() + 2, lastPaw: 'R', hit: 'none',
     // How worked up the cat is (fast typing, quick mouse moves): wider pupils, livelier tail.
     excite: 0, strokes: [], tailPhase: 0,
@@ -233,6 +236,18 @@
   const FLOP = { board: 0.6 }, STARE = 2.2;
   const post = message => window.webkit?.messageHandlers?.cat?.postMessage(message);
 
+  function setDeepSleep(active) {
+    if (S.deepSleep === active) return;
+    S.deepSleep = active;
+    post({ deepSleep: active });
+  }
+
+  function resumeAnimation() {
+    if (sleepTimer) window.clearTimeout(sleepTimer);
+    sleepTimer = 0;
+    if (frozen === null && !animationFrame) animationFrame = requestAnimationFrame(loop);
+  }
+
   // Adds irritation; it only starts to fade a couple of seconds after the last poke. Switched off
   // in the settings, nothing irritates the cat (the 试试 button still forces it).
   function poke(amount, t, force = false) {
@@ -242,6 +257,10 @@
   }
 
   function wake(t) {
+    if (S.deepSleep) {
+      setDeepSleep(false);
+      resumeAnimation();
+    }
     if (S.asleep || S.sleep > 0.3) {
       S.wakeAt = t;
       poke(TUNING.wakeAnnoy / 100, t);
@@ -290,7 +309,7 @@
     // The mouse cat of a pair notices the typing but leaves it to the other one.
     if (opts.role === 'mouse') { if (down) wake(t); return; }
     const k = keyboard.resolve(code);
-    if (!k) return;
+    if (!k) { if (down && S.deepSleep) wake(t); return; }
     // Caps lock sends no key-up on the Mac (it is often the input source switch too); let it
     // spring back by itself, whatever the press ends up doing, or its label never fades.
     if (down && code === 'CapsLock') setTimeout(() => key(code, false), 120);
@@ -1557,17 +1576,20 @@
     }
   }
 
-  let last = now(), frame = 0, animationFrame = 0;
+  let last = now(), frame = 0;
   function loop() {
     animationFrame = 0;
+    sleepTimer = 0;
     if (frozen !== null) return;
-    animationFrame = requestAnimationFrame(loop);
     S.ticks = (S.ticks || 0) + 1;
     const t = now();
     const dt = Math.min(0.1, t - last);
     const busy = t < S.busyUntil || S.rec;
     // When nothing is happening, draw ~20 fps: enough for breathing and eye tracking.
-    if (!busy && ++frame % 3 !== 0) return;
+    if (!S.deepSleep && !busy && ++frame % 3 !== 0) {
+      animationFrame = requestAnimationFrame(loop);
+      return;
+    }
     last = t;
     update(t, dt);
     renderer.render(scene, camera);
@@ -1579,6 +1601,12 @@
         post({ hit });
       }
     }
+
+    // Keep breathing and sleep effects ticking without waking the page on every display refresh.
+    const deepSleep = S.asleep && S.sleep >= 0.98 && !S.rec && !S.petting && !S.nag && !S.scene && !S.yawn;
+    setDeepSleep(deepSleep);
+    if (S.deepSleep) sleepTimer = window.setTimeout(loop, DEEP_SLEEP_FRAME_MS);
+    else animationFrame = requestAnimationFrame(loop);
   }
 
   // Runs a test from the 调节 window, or a check in dev.
@@ -1679,6 +1707,7 @@
       if (!opts.pomodoro) S.pomo = null;
       applyOutfit();
       S.busyUntil = now() + 1;
+      resumeAnimation();
     },
     // What the app saved last time (see life.js).
     memory(saved) {
@@ -1698,6 +1727,8 @@
     },
     record(seconds = 3) {
       if (S.rec) return;
+      setDeepSleep(false);
+      resumeAnimation();
       const w = Math.round(window.innerWidth), h = Math.round(window.innerHeight);
       const c = document.createElement('canvas');
       c.width = w; c.height = h;
@@ -1727,6 +1758,8 @@
     // Makes the cat curious for a few seconds (the 调节 window's 试试 button).
     curiousNow(seconds = 3) { const t = now(); S.curiousUntil = t + seconds; S.busyUntil = t + seconds + 1; wake(t); },
     reset() {
+      setDeepSleep(false);
+      resumeAnimation();
       S.mouseDown = false; S.lastMouse = -100; S.lastKey = -100; S.petting = false; S.petUntil = 0;
       mousePopupKeys.left.down = false; mousePopupKeys.right.down = false;
       S.asleep = false; S.sleep = 0; S.lastInput = now(); S.busyUntil = now() + 2;
@@ -1766,7 +1799,9 @@
     frozen = performance.now() / 1000;
     last = frozen;
     if (animationFrame) cancelAnimationFrame(animationFrame);
+    if (sleepTimer) window.clearTimeout(sleepTimer);
     animationFrame = 0;
+    sleepTimer = 0;
   };
   window.cat.unfreeze = () => {
     if (frozen === null) return;
@@ -1780,7 +1815,7 @@
     S.mouseDown = false;
     frozen = null;
     last = now();
-    if (!animationFrame) animationFrame = requestAnimationFrame(loop);
+    resumeAnimation();
   };
 
   if (K.dev) {

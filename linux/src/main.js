@@ -77,6 +77,8 @@ const host = {
   settingsWin: null,
   statsWin: null,
   quitting: false,
+  tickTimer: null,
+  tickInterval: 0,
 };
 
 /** Settings with their defaults applied, the same keys and fallbacks as the mac and Windows builds. */
@@ -209,7 +211,9 @@ function onPageReady(id) {
   if (!cat) return;
   const first = !cat.everReady && id === PANEL;
   cat.pageReady = cat.everReady = true;
+  cat.deepSleep = false;
   cat.lastFriend = null;
+  updateTickInterval();
   log(`page loaded for ${id}`);
   // The main cat keeps the memory; hand it over before anything else happens.
   if (id === PANEL) jsTo(id, `cat.memory(${JSON.stringify(memory())})`);
@@ -270,7 +274,7 @@ function applyScale(value, keepOrigin) {
 
 function createPanel(id) {
   const size = windowSize(settings().scale);
-  const cat = { id, win: null, pageReady: false, everReady: false, answered: false, hit: 'none', lastCursor: null, lastFriend: null };
+  const cat = { id, win: null, pageReady: false, everReady: false, answered: false, hit: 'none', lastCursor: null, lastFriend: null, deepSleep: false };
   host.cats.set(id, cat);
   const origin = savedOrigin(id) || defaultOrigin(id, size);
   // Not focusable: on X11 that also takes it out of the window manager's hands, so it stays on
@@ -332,14 +336,17 @@ function setSecondCat(on) {
   if (on && !cat) {
     try {
       createPanel(PANEL2);
+      updateTickInterval();
     } catch (error) {
       log(`second cat failed: ${error.message}`);
       host.cats.delete(PANEL2);
+      updateTickInterval();
     }
   } else if (!on && cat) {
     host.cats.delete(PANEL2);
     if (!cat.win.isDestroyed()) cat.win.destroy();
     jsTo(PANEL, 'cat.friend(null)');
+    updateTickInterval();
   }
   pushOptions();
 }
@@ -391,6 +398,15 @@ function tick() {
     if (delta.x || delta.y) calls.push(`cat.mouseMove(${delta.x.toFixed(1)},${delta.y.toFixed(1)})`);
     if (calls.length) jsTo(cat.id, calls.join(';'));
   });
+}
+
+function updateTickInterval() {
+  const cats = liveCats();
+  const interval = cats.length > 0 && cats.every(cat => cat.deepSleep) ? 33 : 16;
+  if (host.tickInterval === interval) return;
+  clearInterval(host.tickTimer);
+  host.tickInterval = interval;
+  host.tickTimer = setInterval(tick, interval);
 }
 
 // MARK: Input
@@ -548,6 +564,9 @@ function onCatMessage(cat, message) {
   } else if (message.memory && typeof message.memory === 'object' && cat.id === PANEL) {
     store.set('memory', message.memory);
     statsMemoryChanged();
+  } else if (typeof message.deepSleep === 'boolean') {
+    cat.deepSleep = message.deepSleep;
+    updateTickInterval();
   } else if (message.saveFile && typeof message.saveFile === 'object') {
     savePicture(message.saveFile.name, message.saveFile.base64);
   } else if (typeof message.portrait === 'string') {
@@ -972,7 +991,7 @@ function start() {
   }
   startInput();
   rebuildMenu();
-  setInterval(tick, 16);
+  updateTickInterval();
   startUpdateChecks();
   if (!DEV) autostart.sync();
   log(`started v${app.getVersion()} session=${process.env.XDG_SESSION_TYPE || 'unknown'}`);
@@ -989,6 +1008,7 @@ if (!relaunchOnX11()) {
     app.on('window-all-closed', () => {});
     app.on('before-quit', () => {
       host.quitting = true;
+      clearInterval(host.tickTimer);
       if (host.helper) host.helper.kill();
     });
     // A transparent window made right at startup can come up opaque on some X11 setups; the
